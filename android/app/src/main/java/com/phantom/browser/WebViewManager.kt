@@ -205,7 +205,7 @@ class WebViewManager(private val context: Context) {
                         if (isInstagramOrMetaHost(uri)) {
                             listener.onOpenInstagram(uri.toString())
                         } else {
-                            view.loadUrl(uri.toString())
+                            view?.loadUrl(uri.toString())
                         }
                     }
                 }
@@ -383,8 +383,12 @@ class WebViewManager(private val context: Context) {
                     val dataUri = parsed?.data
                     if (dataUri != null && isSafeHttpsUrl(dataUri.toString())) {
                         dataUri.toString()
-                    } else if (dataUri?.scheme.equals("http", ignoreCase = true) && !dataUri?.host.isNullOrBlank()) {
-                        dataUri!!.buildUpon().scheme("https").build().toString()
+                    } else if (
+                        dataUri != null &&
+                        dataUri.scheme.equals("http", ignoreCase = true) &&
+                        !dataUri.host.isNullOrBlank()
+                    ) {
+                        dataUri.buildUpon().scheme("https").build().toString()
                     } else {
                         null
                     }
