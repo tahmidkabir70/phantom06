@@ -160,3 +160,51 @@ body {
 .animate-phantom-enter {
   animation: phantom-fade-in 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+/* Flashcard 3D flip styles for Formula Sheet */
+.flashcard-scene {
+  perspective: 1100px;
+}
+
+.flashcard-inner {
+  position: relative;
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flashcard-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flashcard-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flashcard-back {
+  transform: rotateY(180deg);
+}
+
+html.reduced-motion .flashcard-inner {
+  transition: none !important;
+  transform: none !important;
+}
+
+html.reduced-motion .flashcard-face {
+  backface-visibility: visible;
+  -webkit-backface-visibility: visible;
+}
+
+html.reduced-motion .flashcard-inner:not(.is-flipped) .flashcard-back {
+  display: none;
+}
+
+html.reduced-motion .flashcard-inner.is-flipped .flashcard-front {
+  display: none;
+}
+
+html.reduced-motion .flashcard-back {
+  transform: none;
+}

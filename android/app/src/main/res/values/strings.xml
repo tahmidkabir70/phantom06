@@ -3,6 +3,12 @@
     <string name="app_name">PHANTOM</string>
     <string name="gesture_settings_title">Gesture Settings</string>
     <string name="return_formulas">Formulas</string>
+    <string name="nav_back">←</string>
+    <string name="search_or_url_hint">Search or enter website URL…</string>
+    <string name="go_label">Go</string>
+    <string name="file_picker_title">Select photo, video, or file</string>
+    <string name="permission_denied_media">Microphone or camera permission was denied.</string>
+    <string name="file_picker_unavailable">Unable to open file picker on this device.</string>
     <string name="reload">Reload</string>
     <string name="stop">Stop</string>
     <string name="exit_browser">Exit</string>

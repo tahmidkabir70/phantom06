@@ -1,25 +1,41 @@
 package com.phantom.browser
 
+import android.Manifest
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import com.phantom.browser.databinding.ActivityMainBinding
+import java.net.URLEncoder
 
 /**
  * Primary PHANTOM Android Activity.
  *
  * Hosts two isolated WebView layers:
- * 1. Formula Sheet WebView (loads the configurable Cloudflare Pages URL)
- * 2. Instagram Browser WebView (loads https://www.instagram.com/ with app-scoped storage)
+ * 1. Formula Sheet WebView (bundled offline in assets/www via WebViewAssetLoader)
+ * 2. Isolated Browser WebView (Instagram & user-entered websites/searches, app-scoped storage)
  *
- * Switching between layers keeps the Formula Sheet WebView alive in memory so its
- * exact scroll position is preserved on Return, Double Tap, or Two-Finger Swipe.
+ * Zero-flash emergency return guarantee:
+ * As soon as the isolated Browser layer opens, the Formula Sheet WebView underneath is
+ * immediately locked and reset back to the Formula Sheet page. That way, any Double Tap,
+ * Two-Finger Swipe, Return button, or Recents transition reveals the Formula Sheet in 0ms
+ * with zero intermediate flash of the unlocked hub.
  */
 class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
 
@@ -31,7 +47,71 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
     private var showingInstagram = false
     private var isPrivateViewActive = false
     private var launchingInternalActivity = false
+    private var waitingForSystemPickerOrPermission = false
+    private var formulaPreResetDone = true
     private var lastLoadedInstagramUrl: String? = null
+
+    private var pendingPermissionRequest: PermissionRequest? = null
+    private var pendingWebResources: Array<String> = emptyArray()
+    private var pendingFilePathCallback: ValueCallback<Array<Uri>>? = null
+
+    private val mediaPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        waitingForSystemPickerOrPermission = false
+        val request = pendingPermissionRequest
+        val requestedResources = pendingWebResources
+        pendingPermissionRequest = null
+        pendingWebResources = emptyArray()
+
+        if (request == null) return@registerForActivityResult
+
+        val grantedResources = requestedResources.filter { res ->
+            when (res) {
+                PermissionRequest.RESOURCE_AUDIO_CAPTURE ->
+                    grants[Manifest.permission.RECORD_AUDIO] == true ||
+                        hasPermission(Manifest.permission.RECORD_AUDIO)
+                PermissionRequest.RESOURCE_VIDEO_CAPTURE ->
+                    grants[Manifest.permission.CAMERA] == true ||
+                        hasPermission(Manifest.permission.CAMERA)
+                else -> false
+            }
+        }
+
+        if (grantedResources.isNotEmpty()) {
+            runCatching { request.grant(grantedResources.toTypedArray()) }
+        } else {
+            runCatching { request.deny() }
+            Toast.makeText(this, getString(R.string.permission_denied_media), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        waitingForSystemPickerOrPermission = false
+        val callback = pendingFilePathCallback
+        pendingFilePathCallback = null
+        if (callback == null) return@registerForActivityResult
+
+        if (result.resultCode != Activity.RESULT_OK || result.data == null) {
+            callback.onReceiveValue(null)
+            return@registerForActivityResult
+        }
+
+        val data = result.data
+        val uris = mutableListOf<Uri>()
+        val clipData = data?.clipData
+        if (clipData != null) {
+            for (i in 0 until clipData.itemCount) {
+                clipData.getItemAt(i).uri?.let { uris.add(it) }
+            }
+        } else {
+            data?.data?.let { uris.add(it) }
+        }
+
+        callback.onReceiveValue(if (uris.isNotEmpty()) uris.toTypedArray() else null)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,6 +165,17 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
                 binding.loadingOverlay.visibility = View.GONE
                 binding.errorContainer.visibility = View.GONE
             },
+            onUrlChanged = { url ->
+                if (showingInstagram && !binding.etAddressBar.hasFocus()) {
+                    binding.etAddressBar.setText(url)
+                }
+            },
+            onPermissionRequest = { request ->
+                handleWebViewPermissionRequest(request)
+            },
+            onShowFileChooser = { callback, params ->
+                handleShowFileChooser(callback, params)
+            },
             onBlockedNavigation = { message ->
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
             },
@@ -94,9 +185,107 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
         )
     }
 
+    private fun hasPermission(permission: String): Boolean {
+        return ContextCompat.checkSelfPermission(this, permission) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun handleWebViewPermissionRequest(request: PermissionRequest) {
+        runOnUiThread {
+            val isHttps = request.origin?.scheme.equals("https", ignoreCase = true)
+            if (!isHttps) {
+                runCatching { request.deny() }
+                return@runOnUiThread
+            }
+
+            val allowedWebResources = request.resources.filter { res ->
+                res == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
+                    res == PermissionRequest.RESOURCE_VIDEO_CAPTURE
+            }
+            if (allowedWebResources.isEmpty()) {
+                runCatching { request.deny() }
+                return@runOnUiThread
+            }
+
+            val missingAndroidPermissions = mutableListOf<String>()
+            if (allowedWebResources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) &&
+                !hasPermission(Manifest.permission.RECORD_AUDIO)
+            ) {
+                missingAndroidPermissions.add(Manifest.permission.RECORD_AUDIO)
+            }
+            if (allowedWebResources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
+                !hasPermission(Manifest.permission.CAMERA)
+            ) {
+                missingAndroidPermissions.add(Manifest.permission.CAMERA)
+            }
+
+            if (missingAndroidPermissions.isEmpty()) {
+                runCatching { request.grant(allowedWebResources.toTypedArray()) }
+            } else {
+                pendingPermissionRequest?.let { runCatching { it.deny() } }
+                pendingPermissionRequest = request
+                pendingWebResources = allowedWebResources.toTypedArray()
+                waitingForSystemPickerOrPermission = true
+                mediaPermissionLauncher.launch(missingAndroidPermissions.toTypedArray())
+            }
+        }
+    }
+
+    private fun handleShowFileChooser(
+        callback: ValueCallback<Array<Uri>>,
+        params: WebChromeClient.FileChooserParams?
+    ): Boolean {
+        pendingFilePathCallback?.onReceiveValue(null)
+        pendingFilePathCallback = callback
+
+        val acceptTypes = params?.acceptTypes?.filter { it.isNotBlank() }.orEmpty()
+        val allowMultiple = params?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+
+        val chooserIntent = runCatching {
+            val baseIntent = params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = if (acceptTypes.size == 1) acceptTypes.first() else "*/*"
+                if (acceptTypes.size > 1) {
+                    putExtra(Intent.EXTRA_MIME_TYPES, acceptTypes.toTypedArray())
+                }
+            }
+            if (allowMultiple) {
+                baseIntent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+            Intent.createChooser(baseIntent, getString(R.string.file_picker_title))
+        }.getOrNull()
+
+        if (chooserIntent == null) {
+            pendingFilePathCallback?.onReceiveValue(null)
+            pendingFilePathCallback = null
+            Toast.makeText(this, getString(R.string.file_picker_unavailable), Toast.LENGTH_SHORT).show()
+            return false
+        }
+
+        return runCatching {
+            waitingForSystemPickerOrPermission = true
+            fileChooserLauncher.launch(chooserIntent)
+            true
+        }.getOrElse {
+            waitingForSystemPickerOrPermission = false
+            pendingFilePathCallback?.onReceiveValue(null)
+            pendingFilePathCallback = null
+            Toast.makeText(this, getString(R.string.file_picker_unavailable), Toast.LENGTH_SHORT).show()
+            false
+        }
+    }
+
     private fun setupControls() {
         binding.btnReturnFormulas.setOnClickListener {
             returnToFormulaSheet(clearSecureFlag = true)
+        }
+
+        binding.btnBackPage.setOnClickListener {
+            if (showingInstagram && binding.instagramWebView.canGoBack()) {
+                binding.instagramWebView.goBack()
+            } else {
+                returnToFormulaSheet(clearSecureFlag = true)
+            }
         }
 
         binding.btnReload.setOnClickListener {
@@ -115,6 +304,19 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
                 binding.formulaWebView.stopLoading()
             }
             binding.browserProgress.visibility = View.GONE
+        }
+
+        binding.btnGo.setOnClickListener {
+            navigateFromAddressBar()
+        }
+
+        binding.etAddressBar.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
+                navigateFromAddressBar()
+                true
+            } else {
+                false
+            }
         }
 
         binding.btnExitBrowser.setOnClickListener {
@@ -145,6 +347,45 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
         }
     }
 
+    private fun navigateFromAddressBar() {
+        val raw = binding.etAddressBar.text?.toString()?.trim().orEmpty()
+        if (raw.isEmpty()) return
+
+        hideKeyboard()
+        binding.etAddressBar.clearFocus()
+
+        val targetUrl = resolveSearchOrUrl(raw)
+        if (!webViewManager.isSafeHttpsUrl(targetUrl)) {
+            Toast.makeText(this, getString(R.string.invalid_url_message), Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        binding.errorContainer.visibility = View.GONE
+        binding.loadingOverlay.visibility = View.GONE
+        binding.etAddressBar.setText(targetUrl)
+        lastLoadedInstagramUrl = targetUrl
+        binding.instagramWebView.loadUrl(targetUrl)
+    }
+
+    private fun resolveSearchOrUrl(input: String): String {
+        val lower = input.lowercase()
+        if (lower.startsWith("https://")) return input
+        if (lower.startsWith("http://")) return "https://" + input.substring(7)
+
+        val looksLikeDomain = !input.contains(" ") && input.contains(".") && !input.startsWith(".") && !input.endsWith(".")
+        if (looksLikeDomain) {
+            return "https://$input"
+        }
+
+        val encoded = URLEncoder.encode(input, "UTF-8")
+        return "https://duckduckgo.com/?q=$encoded"
+    }
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(binding.etAddressBar.windowToken, 0)
+    }
+
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -166,6 +407,15 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
         })
     }
 
+    private fun resetFormulaWebViewToSheet(onComplete: (() -> Unit)? = null) {
+        binding.formulaWebView.evaluateJavascript(
+            "if (typeof window.__phantomResetView === 'function') { window.__phantomResetView(); }"
+        ) {
+            formulaPreResetDone = true
+            onComplete?.invoke()
+        }
+    }
+
     override fun onOpenInstagram(url: String) {
         runOnUiThread {
             if (!webViewManager.isSafeHttpsUrl(url)) {
@@ -174,12 +424,18 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
             }
             showingInstagram = true
             isPrivateViewActive = true
+            formulaPreResetDone = false
             // Hide browser screen from Android Recent Apps thumbnails and screenshots
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             binding.errorContainer.visibility = View.GONE
             binding.formulaWebView.visibility = View.GONE
             binding.instagramTouchContainer.visibility = View.VISIBLE
             binding.browserToolbar.visibility = View.VISIBLE
+            binding.etAddressBar.setText(url)
+
+            // Pre-reset formulaWebView RIGHT NOW while Instagram covers the screen,
+            // so emergency Double Tap / Swipe / Recents shows Formula Sheet with ZERO flash!
+            resetFormulaWebViewToSheet()
 
             if (lastLoadedInstagramUrl == null || lastLoadedInstagramUrl != url) {
                 lastLoadedInstagramUrl = url
@@ -205,8 +461,10 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
         runOnUiThread {
             isPrivateViewActive = isProtected
             if (showingInstagram || isPrivateViewActive) {
+                formulaPreResetDone = false
                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            } else {
+            } else if (!showingInstagram) {
+                formulaPreResetDone = true
                 window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
         }
@@ -231,6 +489,7 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
             webViewManager.clearWebsiteData(binding.instagramWebView) {
                 runOnUiThread {
                     lastLoadedInstagramUrl = null
+                    binding.etAddressBar.setText("")
                     Toast.makeText(
                         this,
                         getString(R.string.clear_data_done),
@@ -243,15 +502,20 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
 
     /**
      * Immediately switches away from any private view straight back to the locked
-     * public Formula Sheet page (never lingering on the unlocked private hub).
+     * public Formula Sheet page with ZERO flash of the unlocked private hub.
      *
      * When called from Recents / background transitions, pass clearSecureFlag = false
      * so FLAG_SECURE remains active for the Android Recent Apps thumbnail snapshot.
      */
     private fun returnToFormulaSheet(clearSecureFlag: Boolean = true) {
         val wasInPrivateArea = showingInstagram || isPrivateViewActive
+        val alreadyPreReset = formulaPreResetDone && showingInstagram
+
         showingInstagram = false
         isPrivateViewActive = false
+        hideKeyboard()
+        binding.etAddressBar.clearFocus()
+        binding.etAddressBar.setText("")
 
         if (clearSecureFlag) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -266,16 +530,27 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
 
         binding.browserProgress.visibility = View.GONE
         binding.errorContainer.visibility = View.GONE
-        binding.loadingOverlay.visibility = View.GONE
         binding.instagramTouchContainer.visibility = View.GONE
         binding.browserToolbar.visibility = View.GONE
-        binding.formulaWebView.visibility = View.VISIBLE
 
-        // Tell the Formula Sheet web app to lock and show the public Formula Sheet immediately
-        binding.formulaWebView.evaluateJavascript(
-            "if (typeof window.__phantomResetView === 'function') { window.__phantomResetView(); }",
-            null
-        )
+        if (alreadyPreReset) {
+            // Instant 0ms reveal — Formula Sheet is already rendered underneath!
+            binding.loadingOverlay.visibility = View.GONE
+            binding.formulaWebView.visibility = View.VISIBLE
+            resetFormulaWebViewToSheet()
+        } else {
+            // Cover briefly until JS resets the unlocked hub so no stale frame flashes
+            binding.loadingOverlay.visibility = View.VISIBLE
+            binding.formulaWebView.visibility = View.INVISIBLE
+            resetFormulaWebViewToSheet {
+                binding.formulaWebView.postDelayed({
+                    if (!showingInstagram && !isPrivateViewActive) {
+                        binding.formulaWebView.visibility = View.VISIBLE
+                        binding.loadingOverlay.visibility = View.GONE
+                    }
+                }, 45L)
+            }
+        }
     }
 
     private fun exitBrowserExperience() {
@@ -342,7 +617,11 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!isChangingConfigurations && !launchingInternalActivity && (showingInstagram || isPrivateViewActive)) {
+        if (!isChangingConfigurations &&
+            !launchingInternalActivity &&
+            !waitingForSystemPickerOrPermission &&
+            (showingInstagram || isPrivateViewActive)
+        ) {
             returnToFormulaSheet(clearSecureFlag = false)
         }
     }
@@ -369,7 +648,11 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
     }
 
     override fun onPause() {
-        if (!isChangingConfigurations && !launchingInternalActivity && (showingInstagram || isPrivateViewActive)) {
+        if (!isChangingConfigurations &&
+            !launchingInternalActivity &&
+            !waitingForSystemPickerOrPermission &&
+            (showingInstagram || isPrivateViewActive)
+        ) {
             // Must run BEFORE formulaWebView.onPause() so the JS reset executes immediately
             returnToFormulaSheet(clearSecureFlag = false)
         }
@@ -380,6 +663,10 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
     }
 
     override fun onDestroy() {
+        pendingPermissionRequest?.let { runCatching { it.deny() } }
+        pendingPermissionRequest = null
+        pendingFilePathCallback?.onReceiveValue(null)
+        pendingFilePathCallback = null
         webViewManager.flushCookies()
         webViewManager.destroySafely(binding.instagramWebView)
         webViewManager.destroySafely(binding.formulaWebView)

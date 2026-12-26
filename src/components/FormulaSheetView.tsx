@@ -1,10 +1,9 @@
 import {
   Bookmark,
   Check,
-  ChevronDown,
-  ChevronUp,
   Copy,
   Plus,
+  RotateCw,
   Search,
   Star,
   X,
@@ -440,177 +439,202 @@ export function FormulaSheetView({
 
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                   {entries.map((entry) => {
-                    const isExpanded = expandedIds.includes(entry.id);
+                    const isFlipped = expandedIds.includes(entry.id);
                     const isFav = favourites.includes(entry.id);
                     const isBookmarked = bookmarks.includes(entry.id);
                     const isHighlighted = highlightedId === entry.id;
+                    const shortExplanation =
+                      entry.explanation.split(/(?<=\.)\s+/)[0] || entry.explanation;
 
                     return (
-                      <article
+                      <div
                         key={entry.id}
                         id={`formula-${entry.id}`}
-                        className={`rounded-2xl border bg-[var(--bg-surface)] p-5 transition-colors ${
-                          isHighlighted
-                            ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
-                            : 'border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
-                        }`}
+                        className="flashcard-scene"
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-xs text-[var(--text-muted)]">
-                              <span>{entry.topic}</span>
-                              <span aria-hidden="true"> · </span>
-                              <span className="font-mono-data">{entry.unit}</span>
-                            </p>
-                            <h3 className="font-display mt-1 text-base font-semibold text-[var(--text-primary)] sm:text-lg">
-                              {entry.title}
-                            </h3>
-                          </div>
-
-                          <div className="flex shrink-0 items-center">
-                            <button
-                              type="button"
-                              onClick={() => onToggleFavourite(entry.id)}
-                              aria-label={
-                                isFav
-                                  ? `Remove ${entry.title} from favourites`
-                                  : `Favourite ${entry.title}`
-                              }
-                              aria-pressed={isFav}
-                              className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg transition hover:bg-[var(--bg-surface-alt)] ${
-                                isFav
-                                  ? 'text-amber-400'
-                                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                              }`}
-                            >
-                              <Star className="h-4 w-4" fill={isFav ? 'currentColor' : 'none'} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onToggleBookmark(entry.id)}
-                              aria-label={
-                                isBookmarked
-                                  ? `Remove bookmark for ${entry.title}`
-                                  : `Bookmark ${entry.title}`
-                              }
-                              aria-pressed={isBookmarked}
-                              className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg transition hover:bg-[var(--bg-surface-alt)] ${
-                                isBookmarked
-                                  ? 'text-[var(--accent-text)]'
-                                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                              }`}
-                            >
-                              <Bookmark
-                                className="h-4 w-4"
-                                fill={isBookmarked ? 'currentColor' : 'none'}
-                              />
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="mt-4 overflow-x-auto rounded-xl bg-[var(--bg-surface-alt)] px-4 py-3.5">
-                          <MathBlock latex={entry.latex} fallback={entry.plain} />
-                        </div>
-
-                        <div className="mt-3 flex items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => toggleExpand(entry.id)}
-                            aria-expanded={isExpanded}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[var(--accent-text)] transition hover:bg-[var(--accent-soft)] whitespace-nowrap"
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          aria-pressed={isFlipped}
+                          aria-label={`${entry.title} flashcard. Tap to ${isFlipped ? 'show formula' : 'show short explanation'}.`}
+                          onClick={() => toggleExpand(entry.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              toggleExpand(entry.id);
+                            }
+                          }}
+                          className={`flashcard-inner min-h-[210px] cursor-pointer rounded-2xl focus-visible:outline-none ${
+                            isFlipped ? 'is-flipped' : ''
+                          }`}
+                        >
+                          {/* FRONT: Formula */}
+                          <article
+                            className={`flashcard-face flashcard-front flex flex-col justify-between rounded-2xl border bg-[var(--bg-surface)] p-5 transition-colors ${
+                              isHighlighted
+                                ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
+                                : 'border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
+                            }`}
                           >
-                            {isExpanded ? (
-                              <>
-                                <ChevronUp className="h-4 w-4" />
-                                <span>Hide explanation</span>
-                              </>
-                            ) : (
-                              <>
-                                <ChevronDown className="h-4 w-4" />
-                                <span>Definitions &amp; explanation</span>
-                              </>
-                            )}
-                          </button>
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="text-xs text-[var(--text-muted)]">
+                                  <span>{entry.topic}</span>
+                                  <span aria-hidden="true"> · </span>
+                                  <span className="font-mono-data">{entry.unit}</span>
+                                </p>
+                                <h3 className="font-display mt-1 text-base font-semibold text-[var(--text-primary)] sm:text-lg">
+                                  {entry.title}
+                                </h3>
+                              </div>
 
-                          <button
-                            type="button"
-                            onClick={() => void handleCopy(entry)}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-alt)] hover:text-[var(--text-primary)] whitespace-nowrap"
-                          >
-                            {copiedId === entry.id ? (
-                              <>
-                                <Check className="h-3.5 w-3.5 text-emerald-400" />
-                                <span>Copied</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3.5 w-3.5" />
-                                <span>Copy</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-
-                        {isExpanded && (
-                          <div className="mt-3 space-y-4 border-t border-[var(--border-hairline)] pt-4 animate-phantom-enter">
-                            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-                              {entry.explanation}
-                            </p>
-
-                            <div>
-                              <h4 className="text-xs font-medium tracking-wide text-[var(--text-muted)]">
-                                Symbol definitions
-                              </h4>
-                              <dl className="mt-2 divide-y divide-[var(--border-hairline)]">
-                                {entry.symbols.map((sym) => (
-                                  <div
-                                    key={sym.symbol}
-                                    className="flex items-baseline justify-between gap-4 py-1.5 text-sm"
-                                  >
-                                    <div className="flex items-baseline gap-2.5 min-w-0">
-                                      <dt className="font-mono-data font-medium text-[var(--text-primary)] shrink-0">
-                                        {sym.symbol}
-                                      </dt>
-                                      <dd className="text-[var(--text-secondary)] leading-snug">
-                                        {sym.meaning}
-                                      </dd>
-                                    </div>
-                                    {sym.unit && (
-                                      <span className="font-mono-data shrink-0 text-xs text-[var(--text-muted)]">
-                                        {sym.unit}
-                                      </span>
-                                    )}
-                                  </div>
-                                ))}
-                              </dl>
+                              <div className="flex shrink-0 items-center">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleFavourite(entry.id);
+                                  }}
+                                  aria-label={
+                                    isFav
+                                      ? `Remove ${entry.title} from favourites`
+                                      : `Favourite ${entry.title}`
+                                  }
+                                  aria-pressed={isFav}
+                                  className={`inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg transition hover:bg-[var(--bg-surface-alt)] ${
+                                    isFav
+                                      ? 'text-amber-400'
+                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  <Star className="h-4 w-4" fill={isFav ? 'currentColor' : 'none'} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleBookmark(entry.id);
+                                  }}
+                                  aria-label={
+                                    isBookmarked
+                                      ? `Remove bookmark for ${entry.title}`
+                                      : `Bookmark ${entry.title}`
+                                  }
+                                  aria-pressed={isBookmarked}
+                                  className={`inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg transition hover:bg-[var(--bg-surface-alt)] ${
+                                    isBookmarked
+                                      ? 'text-[var(--accent-text)]'
+                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  <Bookmark
+                                    className="h-4 w-4"
+                                    fill={isBookmarked ? 'currentColor' : 'none'}
+                                  />
+                                </button>
+                              </div>
                             </div>
 
-                            {entry.relatedIds.length > 0 && (
-                              <div>
-                                <h4 className="text-xs font-medium tracking-wide text-[var(--text-muted)]">
-                                  Related formulas
-                                </h4>
-                                <div className="mt-2 flex flex-wrap gap-2">
-                                  {entry.relatedIds.map((relId) => {
-                                    const rel = FORMULAS.find((f) => f.id === relId);
-                                    if (!rel) return null;
-                                    return (
-                                      <button
-                                        key={relId}
-                                        type="button"
-                                        onClick={() => jumpToFormula(relId)}
-                                        className="min-h-[36px] rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
-                                      >
-                                        {rel.title}
-                                      </button>
-                                    );
-                                  })}
+                            <div className="my-3 overflow-x-auto rounded-xl bg-[var(--bg-surface-alt)] px-4 py-4">
+                              <MathBlock latex={entry.latex} fallback={entry.plain} />
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="inline-flex items-center gap-1.5 font-medium text-[var(--accent-text)]">
+                                <RotateCw className="h-3.5 w-3.5" />
+                                <span>Tap card to flip</span>
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleCopy(entry);
+                                }}
+                                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2 font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-alt)] hover:text-[var(--text-primary)] whitespace-nowrap"
+                              >
+                                {copiedId === entry.id ? (
+                                  <>
+                                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                    <span>Copied</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3.5 w-3.5" />
+                                    <span>Copy</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </article>
+
+                          {/* BACK: Short Explanation & Key Symbols */}
+                          <article
+                            className={`flashcard-face flashcard-back flex flex-col justify-between rounded-2xl border bg-[var(--bg-surface-alt)] p-5 transition-colors ${
+                              isHighlighted
+                                ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
+                                : 'border-[var(--accent)]/45'
+                            }`}
+                          >
+                            <div className="space-y-3">
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                  <h3 className="font-display truncate text-sm font-semibold text-[var(--text-primary)]">
+                                    {entry.title}
+                                  </h3>
+                                  <p className="font-mono-data mt-0.5 text-[11px] text-[var(--text-muted)]">
+                                    Unit: {entry.unit}
+                                  </p>
                                 </div>
+                                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--accent-text)]">
+                                  <RotateCw className="h-3 w-3" />
+                                  <span>Back</span>
+                                </span>
                               </div>
-                            )}
-                          </div>
-                        )}
-                      </article>
+
+                              <p className="text-sm leading-snug text-[var(--text-primary)]">
+                                {shortExplanation}
+                              </p>
+
+                              <div className="flex flex-wrap gap-x-3 gap-y-1.5 border-t border-[var(--border-hairline)] pt-2.5 text-xs">
+                                {entry.symbols.map((sym) => (
+                                  <span key={sym.symbol} className="text-[var(--text-secondary)]">
+                                    <strong className="font-mono-data font-medium text-[var(--text-primary)]">
+                                      {sym.symbol}
+                                    </strong>{' '}
+                                    = {sym.meaning}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5">
+                              <div className="flex flex-wrap gap-1.5">
+                                {entry.relatedIds.slice(0, 2).map((relId) => {
+                                  const rel = FORMULAS.find((f) => f.id === relId);
+                                  if (!rel) return null;
+                                  return (
+                                    <button
+                                      key={relId}
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        jumpToFormula(relId);
+                                      }}
+                                      className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+                                    >
+                                      {rel.title}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <span className="text-[11px] text-[var(--text-muted)]">
+                                Tap to return
+                              </span>
+                            </div>
+                          </article>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>

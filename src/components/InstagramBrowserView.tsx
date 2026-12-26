@@ -3,11 +3,13 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Globe,
   Hand,
   KeyRound,
   Lock,
   Plus,
   RefreshCw,
+  Search,
   ShieldAlert,
   Smartphone,
   Square,
@@ -42,6 +44,30 @@ function isValidHttpsUrl(raw: string): boolean {
   }
 }
 
+function resolveSearchOrUrl(raw: string): {url: string; label: string} {
+  const input = raw.trim();
+  const lower = input.toLowerCase();
+  if (lower.startsWith('https://')) {
+    return {url: input, label: input};
+  }
+  if (lower.startsWith('http://')) {
+    const upgraded = `https://${input.slice(7)}`;
+    return {url: upgraded, label: upgraded};
+  }
+  const looksLikeDomain =
+    !input.includes(' ') &&
+    input.includes('.') &&
+    !input.startsWith('.') &&
+    !input.endsWith('.');
+  if (looksLikeDomain) {
+    return {url: `https://${input}`, label: input};
+  }
+  return {
+    url: `https://duckduckgo.com/?q=${encodeURIComponent(input)}`,
+    label: `Search: ${input}`,
+  };
+}
+
 export function InstagramBrowserView({
   gestures,
   pinnedOrder,
@@ -61,6 +87,7 @@ export function InstagramBrowserView({
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [isLoadingAction, setIsLoadingAction] = useState(false);
   const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null);
+  const [searchOrUrl, setSearchOrUrl] = useState('');
 
   // Saved destination form
   const [newLabel, setNewLabel] = useState('');
@@ -102,6 +129,13 @@ export function InstagramBrowserView({
     setStatusNote(
       `Inside the Android app, ${label} opens strictly inside PHANTOM’s native WebView. In a regular web browser, websites like Instagram block iframe embedding (X-Frame-Options/CSP), so PHANTOM does not automatically launch Chrome. Use the Copy button if you want to open it manually.`
     );
+  };
+
+  const handleSearchOrUrlSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!searchOrUrl.trim()) return;
+    const target = resolveSearchOrUrl(searchOrUrl);
+    handleOpenDestination(target.url, target.label);
   };
 
   const handleCopyLink = async (id: string, url: string, label: string) => {
@@ -240,8 +274,45 @@ export function InstagramBrowserView({
       )}
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1.25fr_1fr]">
-        {/* Left: Saved Browser Destinations */}
+        {/* Left: Search / URL Bar + Saved Browser Destinations */}
         <div className="space-y-6">
+          <section className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+            <div className="flex items-center gap-2">
+              <Globe className="h-4 w-4 text-[var(--accent-text)]" />
+              <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
+                Browse Website or Search
+              </h2>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+              Enter any website address or search keywords to open directly inside PHANTOM’s
+              isolated browser, separate from Chrome history.
+            </p>
+            <form onSubmit={handleSearchOrUrlSubmit} className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <div className="relative flex-1">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={searchOrUrl}
+                  onChange={(e) => setSearchOrUrl(e.target.value)}
+                  placeholder="Search the web or type wikipedia.org..."
+                  aria-label="Search the web or enter website URL"
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-alt)] pl-9 pr-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={!isOnline || !searchOrUrl.trim()}
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
+              >
+                <span>Open</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </button>
+            </form>
+          </section>
+
           <section className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
             <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
               Saved Destinations

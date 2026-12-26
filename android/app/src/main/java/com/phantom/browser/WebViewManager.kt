@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Message
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -255,6 +257,9 @@ class WebViewManager(private val context: Context) {
         webView: WebView,
         onProgressChanged: (Int) -> Unit,
         onPageFinished: () -> Unit,
+        onUrlChanged: (String) -> Unit,
+        onPermissionRequest: (PermissionRequest) -> Unit,
+        onShowFileChooser: (ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams?) -> Boolean,
         onBlockedNavigation: (String) -> Unit,
         onError: (String) -> Unit
     ) {
@@ -264,6 +269,7 @@ class WebViewManager(private val context: Context) {
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
         webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
+        webView.settings.mediaPlaybackRequiresUserGesture = false
         webView.settings.setSupportZoom(true)
         webView.settings.builtInZoomControls = false
         webView.settings.displayZoomControls = false
@@ -277,6 +283,21 @@ class WebViewManager(private val context: Context) {
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 onProgressChanged(newProgress)
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request != null) {
+                    onPermissionRequest(request)
+                }
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                if (filePathCallback == null) return false
+                return onShowFileChooser(filePathCallback, fileChooserParams)
             }
 
             override fun onCreateWindow(
@@ -333,6 +354,9 @@ class WebViewManager(private val context: Context) {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 cookieManager.flush()
+                if (!url.isNullOrBlank()) {
+                    onUrlChanged(url)
+                }
                 onPageFinished()
             }
 
