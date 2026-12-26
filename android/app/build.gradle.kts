@@ -14,11 +14,11 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        // Replace with your live Cloudflare Pages HTTPS deployment URL before building
+        // Formula Sheet is bundled directly inside assets/www/ (no external hosting required)
         buildConfigField(
             "String",
-            "PHANTOM_PAGES_URL",
-            "\"https://YOUR-PHANTOM-PROJECT.pages.dev/\""
+            "PHANTOM_LOCAL_URL",
+            "\"https://appassets.androidplatform.net/index.html\""
         )
         buildConfigField(
             "String",

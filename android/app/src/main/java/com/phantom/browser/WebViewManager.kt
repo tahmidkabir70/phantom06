@@ -10,23 +10,82 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
+import java.io.IOException
 
 /**
  * Manages secure, app-scoped Android WebView configuration for both the
- * PHANTOM Formula Sheet (Cloudflare Pages URL) and Instagram Browser.
+ * locally bundled PHANTOM Formula Sheet (assets/www via WebViewAssetLoader)
+ * and the isolated Instagram Browser.
  *
  * Security & navigation invariants:
+ * - Formula Sheet runs completely offline from APK assets — no Cloudflare or external host needed.
  * - Instagram and all HTTPS links clicked inside it stay inside PHANTOM's WebView.
  * - Never calls startActivity() for Chrome, Custom Tabs, or external Instagram apps.
  * - App-scoped WebView cookies, history, cache, and DOM storage remain separate from Chrome.
  * - No credential/token interception and no disabled SSL/TLS verification.
- * - Preserves normal Instagram login, Meta auth/2FA redirects, and multi-touch gestures.
  */
 class WebViewManager(private val context: Context) {
+
+    private val localAssetLoader: WebViewAssetLoader = WebViewAssetLoader.Builder()
+        .setDomain("appassets.androidplatform.net")
+        .addPathHandler("/", LocalWwwPathHandler(context))
+        .build()
+
+    /**
+     * Serves built static files from android/app/src/main/assets/www/ safely over a
+     * virtual HTTPS origin so ES modules, KaTeX fonts, and localStorage work offline
+     * with allowFileAccess = false.
+     */
+    private class LocalWwwPathHandler(private val context: Context) : WebViewAssetLoader.PathHandler {
+        override fun handle(path: String): WebResourceResponse? {
+            val cleaned = path.trimStart('/')
+            if (cleaned.contains("..")) return null
+
+            val assetPath = if (cleaned.isEmpty() || !cleaned.contains('.')) {
+                "www/index.html"
+            } else {
+                "www/$cleaned"
+            }
+
+            return try {
+                val inputStream = context.assets.open(assetPath)
+                WebResourceResponse(guessMimeType(assetPath), "UTF-8", inputStream)
+            } catch (_: IOException) {
+                try {
+                    val fallback = context.assets.open("www/index.html")
+                    WebResourceResponse("text/html", "UTF-8", fallback)
+                } catch (_: IOException) {
+                    null
+                }
+            }
+        }
+
+        private fun guessMimeType(path: String): String {
+            return when (path.substringAfterLast('.', "").lowercase()) {
+                "html" -> "text/html"
+                "js", "mjs" -> "application/javascript"
+                "css" -> "text/css"
+                "json" -> "application/json"
+                "webmanifest" -> "application/manifest+json"
+                "svg" -> "image/svg+xml"
+                "png" -> "image/png"
+                "jpg", "jpeg" -> "image/jpeg"
+                "webp" -> "image/webp"
+                "ico" -> "image/x-icon"
+                "woff2" -> "font/woff2"
+                "woff" -> "font/woff"
+                "ttf" -> "font/ttf"
+                "otf" -> "font/otf"
+                else -> "application/octet-stream"
+            }
+        }
+    }
 
     interface BridgeListener {
         fun onOpenInstagram(url: String)
@@ -38,7 +97,7 @@ class WebViewManager(private val context: Context) {
     }
 
     /**
-     * Minimal, safe JavaScript bridge attached ONLY to the PHANTOM Formula Sheet
+     * Minimal, safe JavaScript bridge attached ONLY to the local PHANTOM Formula Sheet
      * WebView — NEVER attached to the Instagram WebView.
      */
     inner class PhantomBridge(private val listener: BridgeListener) {
@@ -90,10 +149,18 @@ class WebViewManager(private val context: Context) {
         webView.settings.domStorageEnabled = true
         webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
 
-        // Expose bridge strictly on PHANTOM's own hosted Formula Sheet origin
+        // Expose bridge strictly on PHANTOM's own local bundled Formula Sheet origin
         webView.addJavascriptInterface(PhantomBridge(listener), "PhantomAndroidBridge")
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val uri = request?.url ?: return null
+                return localAssetLoader.shouldInterceptRequest(uri)
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?
@@ -123,8 +190,6 @@ class WebViewManager(private val context: Context) {
             }
         }
 
-        // Intercept any target="_blank" / window.open() links from the Formula Sheet
-        // so they route internally rather than opening Chrome.
         webView.webChromeClient = object : WebChromeClient() {
             override fun onCreateWindow(
                 view: WebView?,
@@ -155,6 +220,10 @@ class WebViewManager(private val context: Context) {
         listener: BridgeListener
     ): Boolean {
         val urlString = uri.toString()
+        if (uri.host.equals("appassets.androidplatform.net", ignoreCase = true)) {
+            return false
+        }
+
         if (!isSafeHttpsUrl(urlString)) {
             val upgraded = upgradeOrUnwrapToHttps(uri)
             if (upgraded != null) {
@@ -167,8 +236,6 @@ class WebViewManager(private val context: Context) {
             return true
         }
 
-        // Route any Instagram/Meta links tapped on the Formula Sheet directly into
-        // the isolated Instagram WebView layer — never Chrome or external apps.
         if (isInstagramOrMetaHost(uri)) {
             listener.onOpenInstagram(urlString)
             return true
@@ -187,7 +254,6 @@ class WebViewManager(private val context: Context) {
     ) {
         applyBaselineSecurity(webView)
 
-        // Required for modern Instagram web UI and login flows; never inject JS or read passwords
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
@@ -198,8 +264,6 @@ class WebViewManager(private val context: Context) {
         webView.settings.javaScriptCanOpenWindowsAutomatically = true
         webView.settings.setSupportMultipleWindows(true)
 
-        // Enable app-scoped cookies strictly isolated inside PHANTOM's app sandbox
-        // (separate from Chrome's cookie store and the external Instagram app).
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
@@ -209,11 +273,6 @@ class WebViewManager(private val context: Context) {
                 onProgressChanged(newProgress)
             }
 
-            /**
-             * Capture target="_blank" and window.open() navigation (e.g., Instagram login,
-             * help pages, or external post links) and keep them inside the same WebView
-             * instead of spawning Chrome or Custom Tabs.
-             */
             override fun onCreateWindow(
                 view: WebView?,
                 isDialog: Boolean,
@@ -285,14 +344,6 @@ class WebViewManager(private val context: Context) {
         }
     }
 
-    /**
-     * Handles all navigation inside the Instagram WebView strictly internally:
-     * - Returns false for valid HTTPS URLs so WebView loads them directly.
-     * - Upgrades plain HTTP links to HTTPS inside the WebView.
-     * - Unwraps intent:// or instagram:// deep links back into HTTPS URLs inside WebView
-     *   without ever launching Chrome or the external Instagram app.
-     * - Safely blocks unsupported/unsafe schemes (javascript:, file:, content:, data:, etc.).
-     */
     private fun handleInstagramNavigation(
         view: WebView?,
         uri: Uri,
@@ -301,8 +352,6 @@ class WebViewManager(private val context: Context) {
         val scheme = uri.scheme?.lowercase() ?: return true
 
         if (scheme == "https" && !uri.host.isNullOrBlank()) {
-            // Keep all HTTPS navigation (Instagram, Meta auth/2FA, and clicked web links)
-            // inside PHANTOM's WebView rather than launching Chrome.
             return false
         }
 
@@ -312,7 +361,6 @@ class WebViewManager(private val context: Context) {
             return true
         }
 
-        // Block external app intents, Chrome launches, and unsafe schemes without leaving PHANTOM.
         onBlockedNavigation(context.getString(R.string.blocked_external_link))
         return true
     }
@@ -385,28 +433,15 @@ class WebViewManager(private val context: Context) {
             host.endsWith(".cdninstagram.com")
     }
 
-    /**
-     * Option 1: Clears PHANTOM's WebView back/forward browsing history and form autofill data.
-     * Preserves cookies and login session inside PHANTOM.
-     */
     fun clearBrowsingHistory(instagramWebView: WebView) {
         instagramWebView.clearHistory()
         instagramWebView.clearFormData()
     }
 
-    /**
-     * Option 2: Clears PHANTOM's WebView disk/memory cache.
-     * Preserves cookies and login session inside PHANTOM.
-     */
     fun clearWebViewCache(instagramWebView: WebView) {
         instagramWebView.clearCache(true)
     }
 
-    /**
-     * Option 3: Clears PHANTOM's app-scoped cookies, DOM localStorage/WebStorage, cache,
-     * browsing history, and form data. Signs you out inside PHANTOM only; does not revoke
-     * Instagram server-side sessions or erase ISP/Android/admin records.
-     */
     fun clearWebsiteData(instagramWebView: WebView, onComplete: () -> Unit) {
         val cookieManager = CookieManager.getInstance()
         cookieManager.removeAllCookies {

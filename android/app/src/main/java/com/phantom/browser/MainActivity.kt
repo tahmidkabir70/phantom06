@@ -57,12 +57,8 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
         setupControls()
         setupBackNavigation()
 
-        val initialUrl = BuildConfig.PHANTOM_PAGES_URL
-        if (webViewManager.isSafeHttpsUrl(initialUrl)) {
-            binding.formulaWebView.loadUrl(initialUrl)
-        } else {
-            showError("Invalid Formula Sheet URL configuration. Update PHANTOM_PAGES_URL in app/build.gradle.kts.")
-        }
+        val initialUrl = BuildConfig.PHANTOM_LOCAL_URL
+        binding.formulaWebView.loadUrl(initialUrl)
     }
 
     private fun setupWebViews() {
