@@ -4,14 +4,16 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Plus,
   Search,
   Star,
   X,
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {FORMULAS, SUBJECT_OPTIONS, SYMBOL_SHORTCUTS} from '../data/formulas';
-import {CollectionFilter, FormulaEntry, SubjectId} from '../types';
+import {CollectionFilter, FormulaEntry, NoteCategory, StudyNote, SubjectId} from '../types';
 import {MathBlock} from './MathBlock';
+import {NotesSection} from './NotesSection';
 
 interface FormulaSheetViewProps {
   selectedSubject: SubjectId;
@@ -19,12 +21,20 @@ interface FormulaSheetViewProps {
   collection: CollectionFilter;
   favourites: string[];
   bookmarks: string[];
+  notes: StudyNote[];
   savedScrollPosition: number;
   onSubjectChange: (subject: SubjectId) => void;
   onChapterChange: (chapter: string) => void;
   onCollectionChange: (collection: CollectionFilter) => void;
   onToggleFavourite: (id: string) => void;
   onToggleBookmark: (id: string) => void;
+  onAddNote: (title: string, content: string, category: NoteCategory) => void;
+  onUpdateNote: (
+    id: string,
+    patch: Partial<Pick<StudyNote, 'title' | 'content' | 'category' | 'pinned'>>
+  ) => void;
+  onTogglePinNote: (id: string) => void;
+  onDeleteNote: (id: string) => void;
   onSaveScrollPosition: (position: number) => void;
   onFormulaOpened: (id: string) => void;
 }
@@ -35,12 +45,17 @@ export function FormulaSheetView({
   collection,
   favourites,
   bookmarks,
+  notes,
   savedScrollPosition,
   onSubjectChange,
   onChapterChange,
   onCollectionChange,
   onToggleFavourite,
   onToggleBookmark,
+  onAddNote,
+  onUpdateNote,
+  onTogglePinNote,
+  onDeleteNote,
   onSaveScrollPosition,
   onFormulaOpened,
 }: FormulaSheetViewProps) {
@@ -49,6 +64,7 @@ export function FormulaSheetView({
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const restoredScrollRef = useRef(false);
 
@@ -189,27 +205,42 @@ export function FormulaSheetView({
       <section className="flex flex-col gap-5 border-b border-[var(--border-hairline)] pb-7 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-2xl">
           <p className="text-xs font-medium tracking-wide text-[var(--accent-text)]">
-            Physics &amp; Mathematics · Offline Reference
+            Physics, Mathematics &amp; Personal Notes · Offline Reference
           </p>
           <h1
             className="font-display mt-2 text-3xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-4xl"
             style={{textWrap: 'balance'}}
           >
-            Formula Sheet
+            {collection === 'notes' ? 'Study & Personal Notes' : 'Formula Sheet'}
           </h1>
           <p className="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
-            Curated equations for Physics, General Mathematics, and Higher Mathematics. Search by
-            topic or symbol, inspect SI units and derivations, and bookmark key formulas for offline
-            revision.
+            {collection === 'notes'
+              ? 'Add any note you need — class notes, quick reminders, checklists, or personal drafts — stored privately offline on your device.'
+              : 'Curated equations for Physics, General Mathematics, and Higher Mathematics. Search by topic or symbol, inspect SI units and derivations, bookmark key formulas, and keep personal notes offline.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-4 text-xs text-[var(--text-muted)] font-mono-data">
-          <span>{FORMULAS.length} formulas</span>
-          <span aria-hidden="true">·</span>
-          <span>{favourites.length} favourites</span>
-          <span aria-hidden="true">·</span>
-          <span>{bookmarks.length} bookmarks</span>
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-muted)] font-mono-data">
+            <span>{FORMULAS.length} formulas</span>
+            <span aria-hidden="true">·</span>
+            <span>{notes.length} notes</span>
+            <span aria-hidden="true">·</span>
+            <span>{favourites.length} favourites</span>
+            <span aria-hidden="true">·</span>
+            <span>{bookmarks.length} bookmarks</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onCollectionChange('notes');
+              setComposerOpen(true);
+            }}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-medium text-white transition hover:bg-[var(--accent-hover)] whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Add note</span>
+          </button>
         </div>
       </section>
 
@@ -226,8 +257,16 @@ export function FormulaSheetView({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search formula, chapter, unit, or symbol (e.g. ΔL, α, sin, integral)..."
-              aria-label="Search formulas and mathematical symbols"
+              placeholder={
+                collection === 'notes'
+                  ? 'Search your notes by title, text, or category...'
+                  : 'Search formula, chapter, unit, or symbol (e.g. ΔL, α, sin, integral)...'
+              }
+              aria-label={
+                collection === 'notes'
+                  ? 'Search personal notes'
+                  : 'Search formulas and mathematical symbols'
+              }
               className="min-h-[46px] w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] pl-10 pr-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition focus:border-[var(--accent)] focus:outline-none"
             />
             {searchQuery && (
@@ -243,12 +282,13 @@ export function FormulaSheetView({
           </div>
 
           <div
-            className="flex items-center gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1"
+            className="flex items-center gap-1 overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1"
             role="tablist"
-            aria-label="Filter saved formulas"
+            aria-label="Filter saved items"
           >
             {([
               {id: 'all', label: 'All'},
+              {id: 'notes', label: 'Notes'},
               {id: 'favourites', label: 'Favourites'},
               {id: 'bookmarks', label: 'Bookmarks'},
             ] as const).map((tab) => (
@@ -270,102 +310,123 @@ export function FormulaSheetView({
           </div>
         </div>
 
-        {/* Symbol Search Quick Insert */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          <span className="mr-1 shrink-0 text-xs text-[var(--text-muted)]">Symbols:</span>
-          {SYMBOL_SHORTCUTS.map((sym) => (
-            <button
-              key={sym}
-              type="button"
-              onClick={() => insertSymbol(sym)}
-              aria-label={`Search symbol ${sym}`}
-              className="inline-flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 font-mono-data text-sm text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+        {collection !== 'notes' && (
+          <>
+            {/* Symbol Search Quick Insert */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              <span className="mr-1 shrink-0 text-xs text-[var(--text-muted)]">Symbols:</span>
+              {SYMBOL_SHORTCUTS.map((sym) => (
+                <button
+                  key={sym}
+                  type="button"
+                  onClick={() => insertSymbol(sym)}
+                  aria-label={`Search symbol ${sym}`}
+                  className="inline-flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 font-mono-data text-sm text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+                >
+                  {sym}
+                </button>
+              ))}
+            </div>
+
+            {/* Subject Segmented Tabs */}
+            <div
+              className="flex items-center gap-1.5 overflow-x-auto border-b border-[var(--border-hairline)] pb-3"
+              role="tablist"
+              aria-label="Select subject"
             >
-              {sym}
-            </button>
-          ))}
-        </div>
-
-        {/* Subject Segmented Tabs */}
-        <div
-          className="flex items-center gap-1.5 overflow-x-auto border-b border-[var(--border-hairline)] pb-3"
-          role="tablist"
-          aria-label="Select subject"
-        >
-          {SUBJECT_OPTIONS.map((subj) => {
-            const active = selectedSubject === subj.id;
-            return (
-              <button
-                key={subj.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onSubjectChange(subj.id)}
-                className={`min-h-[42px] shrink-0 rounded-lg px-4 py-2 text-sm font-medium transition whitespace-nowrap ${
-                  active
-                    ? 'bg-[var(--bg-surface-alt)] text-[var(--text-primary)] ring-1 ring-[var(--border-strong)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {subj.label}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Main Two-Column Content */}
-      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[240px_1fr]">
-        <aside aria-label="Chapter navigation">
-          <div className="lg:sticky lg:top-20">
-            <h2 className="hidden text-xs font-medium tracking-wide text-[var(--text-muted)] lg:block">
-              Chapters
-            </h2>
-            <div className="flex gap-1.5 overflow-x-auto pb-2 lg:mt-3 lg:flex-col lg:overflow-visible lg:pb-0">
-              {chaptersForSubject.map((chapter) => {
-                const active = selectedChapter === chapter;
+              {SUBJECT_OPTIONS.map((subj) => {
+                const active = selectedSubject === subj.id;
                 return (
                   <button
-                    key={chapter}
+                    key={subj.id}
                     type="button"
-                    onClick={() => onChapterChange(chapter)}
-                    className={`min-h-[40px] shrink-0 rounded-lg px-3 py-2 text-left text-sm transition whitespace-nowrap lg:w-full lg:whitespace-normal ${
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => onSubjectChange(subj.id)}
+                    className={`min-h-[42px] shrink-0 rounded-lg px-4 py-2 text-sm font-medium transition whitespace-nowrap ${
                       active
-                        ? 'bg-[var(--accent-soft)] font-medium text-[var(--accent-text)]'
+                        ? 'bg-[var(--bg-surface-alt)] text-[var(--text-primary)] ring-1 ring-[var(--border-strong)]'
                         : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    {chapter}
+                    {subj.label}
                   </button>
                 );
               })}
             </div>
-          </div>
-        </aside>
+          </>
+        )}
+      </section>
 
-        <div className="min-w-0 space-y-10">
-          {groupedFormulas.length === 0 ? (
-            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-6 py-12 text-center">
-              <p className="font-display text-lg font-semibold text-[var(--text-primary)]">
-                No matching formulas found
-              </p>
-              <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                Try another keyword, remove a mathematical symbol, or reset your active filters.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  onCollectionChange('all');
-                  onSubjectChange('all');
-                  onChapterChange('All Chapters');
-                }}
-                className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[var(--border-strong)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-alt)]"
-              >
-                Reset filters
-              </button>
+      {collection === 'notes' ? (
+        <section className="mt-6">
+          <NotesSection
+            notes={notes}
+            searchQuery={searchQuery}
+            composerOpen={composerOpen}
+            onComposerOpenChange={setComposerOpen}
+            onAddNote={onAddNote}
+            onUpdateNote={onUpdateNote}
+            onTogglePinNote={onTogglePinNote}
+            onDeleteNote={onDeleteNote}
+          />
+          <footer className="mt-10 border-t border-[var(--border-hairline)] pt-6 text-xs leading-relaxed text-[var(--text-muted)]">
+            All personal notes are saved locally on this device and remain available offline.
+          </footer>
+        </section>
+      ) : (
+        /* Main Two-Column Content */
+        <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[240px_1fr]">
+          <aside aria-label="Chapter navigation">
+            <div className="lg:sticky lg:top-20">
+              <h2 className="hidden text-xs font-medium tracking-wide text-[var(--text-muted)] lg:block">
+                Chapters
+              </h2>
+              <div className="flex gap-1.5 overflow-x-auto pb-2 lg:mt-3 lg:flex-col lg:overflow-visible lg:pb-0">
+                {chaptersForSubject.map((chapter) => {
+                  const active = selectedChapter === chapter;
+                  return (
+                    <button
+                      key={chapter}
+                      type="button"
+                      onClick={() => onChapterChange(chapter)}
+                      className={`min-h-[40px] shrink-0 rounded-lg px-3 py-2 text-left text-sm transition whitespace-nowrap lg:w-full lg:whitespace-normal ${
+                        active
+                          ? 'bg-[var(--accent-soft)] font-medium text-[var(--accent-text)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {chapter}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          ) : (
+          </aside>
+
+          <div className="min-w-0 space-y-10">
+            {groupedFormulas.length === 0 ? (
+              <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-6 py-12 text-center">
+                <p className="font-display text-lg font-semibold text-[var(--text-primary)]">
+                  No matching formulas found
+                </p>
+                <p className="mt-2 text-sm text-[var(--text-secondary)]">
+                  Try another keyword, remove a mathematical symbol, or reset your active filters.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    onCollectionChange('all');
+                    onSubjectChange('all');
+                    onChapterChange('All Chapters');
+                  }}
+                  className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[var(--border-strong)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-alt)]"
+                >
+                  Reset filters
+                </button>
+              </div>
+            ) : (
             groupedFormulas.map(([groupTitle, entries]) => (
               <section key={groupTitle} className="space-y-4">
                 <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2">
@@ -564,6 +625,7 @@ export function FormulaSheetView({
           </footer>
         </div>
       </div>
+      )}
     </div>
   );
 }

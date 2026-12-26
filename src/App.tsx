@@ -1,5 +1,6 @@
-import {Bookmark, BookOpen, Settings, Star, WifiOff} from 'lucide-react';
-import {useCallback, useRef, useState} from 'react';
+import {Bookmark, BookOpen, NotebookPen, Settings, Star, WifiOff} from 'lucide-react';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {flushSync} from 'react-dom';
 import {AboutView} from './components/AboutView';
 import {FormulaSheetView} from './components/FormulaSheetView';
 import {GestureSettingsView} from './components/GestureSettingsView';
@@ -23,6 +24,10 @@ export default function App() {
     removeSavedLink,
     toggleFavourite,
     toggleBookmark,
+    addNote,
+    updateNote,
+    togglePinNote,
+    deleteNote,
     saveScrollPosition,
     clearBrowsingHistory,
     clearCacheOnly,
@@ -40,7 +45,31 @@ export default function App() {
   const returnToFormulasAndLock = useCallback(() => {
     sequenceBufferRef.current = [];
     setIsUnlocked(false);
+    setCollection('all');
     setScreen('formulas');
+  }, []);
+
+  const isPrivateScreen = screen === 'transition' || screen === 'browser' || screen === 'gestures';
+
+  // Keep native Android FLAG_SECURE active on every private screen (not just Instagram WebView)
+  useEffect(() => {
+    window.PhantomAndroidBridge?.setProtectedView?.(isPrivateScreen);
+  }, [isPrivateScreen]);
+
+  // Register emergency reset hook invoked by Android on double-tap, two-finger swipe,
+  // Back at root, or moving the app to Recents/background.
+  useEffect(() => {
+    window.__phantomResetView = () => {
+      sequenceBufferRef.current = [];
+      flushSync(() => {
+        setIsUnlocked(false);
+        setCollection('all');
+        setScreen('formulas');
+      });
+    };
+    return () => {
+      delete window.__phantomResetView;
+    };
   }, []);
 
   const openCollection = useCallback(
@@ -99,11 +128,9 @@ export default function App() {
     setScreen('browser');
   }, []);
 
-  const isPrivateScreen = screen === 'transition' || screen === 'browser' || screen === 'gestures';
-
   return (
     <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Public Top Bar — strictly Physics & Mathematics Formula Sheet */}
+      {/* Public Top Bar — strictly Physics, Mathematics & Personal Study Notes */}
       {!isPrivateScreen && (
         <header className="sticky top-0 z-30 h-14 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/90 backdrop-blur-md">
           <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
@@ -134,6 +161,17 @@ export default function App() {
                 }`}
               >
                 Formulas
+              </button>
+              <button
+                type="button"
+                onClick={() => openCollection('notes')}
+                className={`min-h-[40px] whitespace-nowrap shrink-0 text-sm font-medium transition-colors ${
+                  screen === 'formulas' && collection === 'notes'
+                    ? 'text-[var(--text-primary)] underline decoration-[var(--accent)] decoration-2 underline-offset-8'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Notes
               </button>
               <button
                 type="button"
@@ -197,12 +235,17 @@ export default function App() {
             collection={collection}
             favourites={prefs.favourites}
             bookmarks={prefs.bookmarks}
+            notes={prefs.notes}
             savedScrollPosition={prefs.scrollPosition}
             onSubjectChange={(lastSubject) => updatePrefs({lastSubject})}
             onChapterChange={(lastChapter) => updatePrefs({lastChapter})}
             onCollectionChange={setCollection}
             onToggleFavourite={toggleFavourite}
             onToggleBookmark={toggleBookmark}
+            onAddNote={addNote}
+            onUpdateNote={updateNote}
+            onTogglePinNote={togglePinNote}
+            onDeleteNote={deleteNote}
             onSaveScrollPosition={saveScrollPosition}
             onFormulaOpened={handleFormulaOpened}
           />
@@ -262,11 +305,11 @@ export default function App() {
           aria-label="Mobile bottom navigation"
           className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)]/95 backdrop-blur-md pb-safe md:hidden"
         >
-          <div className="grid h-14 grid-cols-4 items-center">
+          <div className="grid h-14 grid-cols-5 items-center">
             <button
               type="button"
               onClick={() => openCollection('all')}
-              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
                 screen === 'formulas' && collection === 'all'
                   ? 'text-[var(--accent-text)]'
                   : 'text-[var(--text-muted)]'
@@ -277,8 +320,20 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => openCollection('notes')}
+              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+                screen === 'formulas' && collection === 'notes'
+                  ? 'text-[var(--accent-text)]'
+                  : 'text-[var(--text-muted)]'
+              }`}
+            >
+              <NotebookPen className="h-5 w-5" />
+              <span className="leading-none">Notes</span>
+            </button>
+            <button
+              type="button"
               onClick={() => openCollection('favourites')}
-              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
                 screen === 'formulas' && collection === 'favourites'
                   ? 'text-[var(--accent-text)]'
                   : 'text-[var(--text-muted)]'
@@ -290,7 +345,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => openCollection('bookmarks')}
-              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
                 screen === 'formulas' && collection === 'bookmarks'
                   ? 'text-[var(--accent-text)]'
                   : 'text-[var(--text-muted)]'
@@ -302,7 +357,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => navigatePublic('settings')}
-              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
                 screen === 'settings' || screen === 'about'
                   ? 'text-[var(--accent-text)]'
                   : 'text-[var(--text-muted)]'

@@ -15,8 +15,10 @@ declare global {
       clearHistory?: () => void;
       clearCache?: () => void;
       clearWebsiteData?: () => void;
+      setProtectedView?: (isProtected: boolean) => void;
       isNativeWebView?: () => boolean;
     };
+    __phantomResetView?: () => void;
   }
 }
 
@@ -28,7 +30,24 @@ export type SubjectId =
 
 export type ThemeMode = 'obsidian' | 'graphite' | 'light';
 
-export type CollectionFilter = 'all' | 'favourites' | 'bookmarks';
+export type CollectionFilter = 'all' | 'favourites' | 'bookmarks' | 'notes';
+
+export type NoteCategory =
+  | 'general'
+  | 'physics'
+  | 'general-math'
+  | 'higher-math'
+  | 'todo'
+  | 'personal';
+
+export interface StudyNote {
+  id: string;
+  title: string;
+  content: string;
+  category: NoteCategory;
+  pinned: boolean;
+  updatedAt: number;
+}
 
 export interface SymbolDefinition {
   symbol: string;
@@ -72,6 +91,7 @@ export interface AppPreferences {
   scrollPosition: number;
   favourites: string[];
   bookmarks: string[];
+  notes: StudyNote[];
   gestures: GestureConfig;
   // Neutral field name holding the 3-formula ordered opening sequence
   pinnedOrder: [string, string, string];
@@ -107,6 +127,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   scrollPosition: 0,
   favourites: ['phys-thermal-linear', 'gmath-quad-formula'],
   bookmarks: ['hmath-calc-deriv'],
+  notes: [],
   gestures: DEFAULT_GESTURE_CONFIG,
   pinnedOrder: DEFAULT_PINNED_ORDER,
   savedLinks: DEFAULT_SAVED_LINKS,

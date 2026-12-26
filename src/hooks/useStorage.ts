@@ -6,7 +6,9 @@ import {
   DEFAULT_PREFERENCES,
   DEFAULT_SAVED_LINKS,
   GestureConfig,
+  NoteCategory,
   SavedBookmarkLink,
+  StudyNote,
 } from '../types';
 
 const STORAGE_KEY = 'phantom_study_prefs_v1';
@@ -35,6 +37,15 @@ function readStoredPreferences(): AppPreferences {
       bookmarks: Array.isArray(parsed.bookmarks)
         ? parsed.bookmarks
         : DEFAULT_PREFERENCES.bookmarks,
+      notes: Array.isArray(parsed.notes)
+        ? parsed.notes.filter(
+            (n): n is StudyNote =>
+              Boolean(n) &&
+              typeof n.id === 'string' &&
+              typeof n.title === 'string' &&
+              typeof n.content === 'string'
+          )
+        : DEFAULT_PREFERENCES.notes,
       pinnedOrder: order,
       savedLinks: Array.isArray(parsed.savedLinks) && parsed.savedLinks.length > 0
         ? parsed.savedLinks
@@ -161,6 +172,68 @@ export function usePreferences() {
     });
   }, []);
 
+  const addNote = useCallback(
+    (title: string, content: string, category: NoteCategory = 'general') => {
+      const trimmedTitle = title.trim() || 'Untitled note';
+      const trimmedContent = content.trim();
+      if (!trimmedContent && !title.trim()) return;
+      const newNote: StudyNote = {
+        id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: trimmedTitle,
+        content: content,
+        category,
+        pinned: false,
+        updatedAt: Date.now(),
+      };
+      setPrefs((prev) => ({
+        ...prev,
+        notes: [newNote, ...prev.notes],
+      }));
+    },
+    []
+  );
+
+  const updateNote = useCallback(
+    (
+      id: string,
+      patch: Partial<Pick<StudyNote, 'title' | 'content' | 'category' | 'pinned'>>
+    ) => {
+      setPrefs((prev) => ({
+        ...prev,
+        notes: prev.notes.map((note) =>
+          note.id === id
+            ? {
+                ...note,
+                ...patch,
+                title:
+                  patch.title !== undefined
+                    ? patch.title.trim() || 'Untitled note'
+                    : note.title,
+                updatedAt: Date.now(),
+              }
+            : note
+        ),
+      }));
+    },
+    []
+  );
+
+  const togglePinNote = useCallback((id: string) => {
+    setPrefs((prev) => ({
+      ...prev,
+      notes: prev.notes.map((note) =>
+        note.id === id ? {...note, pinned: !note.pinned} : note
+      ),
+    }));
+  }, []);
+
+  const deleteNote = useCallback((id: string) => {
+    setPrefs((prev) => ({
+      ...prev,
+      notes: prev.notes.filter((note) => note.id !== id),
+    }));
+  }, []);
+
   const saveScrollPosition = useCallback((pos: number) => {
     const safePos = Math.max(0, Math.round(pos));
     setPrefs((prev) => (prev.scrollPosition === safePos ? prev : {...prev, scrollPosition: safePos}));
@@ -228,6 +301,10 @@ export function usePreferences() {
     removeSavedLink,
     toggleFavourite,
     toggleBookmark,
+    addNote,
+    updateNote,
+    togglePinNote,
+    deleteNote,
     saveScrollPosition,
     clearBrowsingHistory,
     clearCacheOnly,

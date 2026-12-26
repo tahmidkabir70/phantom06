@@ -128,7 +128,7 @@ export function SettingsView({
     },
     'website-data': {
       title: 'Clear website data & cookies?',
-      body: 'Removes PHANTOM’s app-scoped WebView cookies, localStorage, WebStorage, cache, browsing history, and saved preferences. This signs you out of websites inside PHANTOM only and cannot revoke server-side sessions or erase records held by external websites, ISPs, Android, or device administrators.',
+      body: 'Removes PHANTOM’s app-scoped WebView cookies, localStorage, WebStorage, cache, browsing history, saved notes, and preferences. This signs you out of websites inside PHANTOM only and cannot revoke server-side sessions or erase records held by external websites, ISPs, Android, or device administrators.',
       cta: 'Clear website data',
     },
   };

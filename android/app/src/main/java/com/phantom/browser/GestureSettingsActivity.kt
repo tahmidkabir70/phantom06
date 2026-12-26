@@ -2,6 +2,7 @@ package com.phantom.browser
 
 import android.os.Bundle
 import android.view.ViewConfiguration
+import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import com.phantom.browser.databinding.ActivityGestureSettingsBinding
 
@@ -13,12 +14,21 @@ import com.phantom.browser.databinding.ActivityGestureSettingsBinding
  */
 class GestureSettingsActivity : AppCompatActivity() {
 
+    companion object {
+        @Volatile
+        var leftAppFromSettings: Boolean = false
+    }
+
     private lateinit var binding: ActivityGestureSettingsBinding
     private lateinit var settings: GestureSettings
     private lateinit var demoController: GestureController
+    private var returnedViaBackButton = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Protect gesture settings screen from screenshots and Recent Apps previews
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        leftAppFromSettings = false
         binding = ActivityGestureSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -47,6 +57,7 @@ class GestureSettingsActivity : AppCompatActivity() {
 
     private fun setupListeners() {
         binding.btnBack.setOnClickListener {
+            returnedViaBackButton = true
             finish()
         }
 
@@ -62,6 +73,27 @@ class GestureSettingsActivity : AppCompatActivity() {
             settings.resetToDefaults()
             syncControlsFromSettings()
             binding.tvDemoStatus.text = getString(R.string.gesture_demo_reset)
+        }
+    }
+
+    override fun onBackPressed() {
+        returnedViaBackButton = true
+        super.onBackPressed()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!isChangingConfigurations && !returnedViaBackButton) {
+            leftAppFromSettings = true
+            finish()
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (!isChangingConfigurations && !returnedViaBackButton && !isFinishing) {
+            leftAppFromSettings = true
+            finish()
         }
     }
 }

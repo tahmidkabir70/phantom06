@@ -29,6 +29,8 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
     private lateinit var gestureController: GestureController
 
     private var showingInstagram = false
+    private var isPrivateViewActive = false
+    private var launchingInternalActivity = false
     private var lastLoadedInstagramUrl: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,7 +48,7 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
             onReturnToFormulas = {
                 runOnUiThread {
                     if (showingInstagram) {
-                        returnToFormulaSheet()
+                        returnToFormulaSheet(clearSecureFlag = true)
                     }
                 }
             }
@@ -94,7 +96,7 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
 
     private fun setupControls() {
         binding.btnReturnFormulas.setOnClickListener {
-            returnToFormulaSheet()
+            returnToFormulaSheet(clearSecureFlag = true)
         }
 
         binding.btnReload.setOnClickListener {
@@ -120,6 +122,7 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
         }
 
         binding.btnGestureSettings.setOnClickListener {
+            launchingInternalActivity = true
             startActivity(Intent(this, GestureSettingsActivity::class.java))
         }
 
@@ -138,7 +141,7 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
 
         binding.btnErrorReturn.setOnClickListener {
             binding.errorContainer.visibility = View.GONE
-            returnToFormulaSheet()
+            returnToFormulaSheet(clearSecureFlag = true)
         }
     }
 
@@ -149,8 +152,10 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
                     if (binding.instagramWebView.canGoBack()) {
                         binding.instagramWebView.goBack()
                     } else {
-                        returnToFormulaSheet()
+                        returnToFormulaSheet(clearSecureFlag = true)
                     }
+                } else if (isPrivateViewActive) {
+                    returnToFormulaSheet(clearSecureFlag = true)
                 } else if (binding.formulaWebView.canGoBack()) {
                     binding.formulaWebView.goBack()
                 } else {
@@ -168,6 +173,7 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
                 return@runOnUiThread
             }
             showingInstagram = true
+            isPrivateViewActive = true
             // Hide browser screen from Android Recent Apps thumbnails and screenshots
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             binding.errorContainer.visibility = View.GONE
@@ -185,13 +191,24 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
 
     override fun onReturnToFormulas() {
         runOnUiThread {
-            returnToFormulaSheet()
+            returnToFormulaSheet(clearSecureFlag = true)
         }
     }
 
     override fun onExitBrowser() {
         runOnUiThread {
             exitBrowserExperience()
+        }
+    }
+
+    override fun onSetProtectedView(isProtected: Boolean) {
+        runOnUiThread {
+            isPrivateViewActive = isProtected
+            if (showingInstagram || isPrivateViewActive) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
         }
     }
 
@@ -224,22 +241,45 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
         }
     }
 
-    private fun returnToFormulaSheet() {
+    /**
+     * Immediately switches away from any private view straight back to the locked
+     * public Formula Sheet page (never lingering on the unlocked private hub).
+     *
+     * When called from Recents / background transitions, pass clearSecureFlag = false
+     * so FLAG_SECURE remains active for the Android Recent Apps thumbnail snapshot.
+     */
+    private fun returnToFormulaSheet(clearSecureFlag: Boolean = true) {
+        val wasInPrivateArea = showingInstagram || isPrivateViewActive
         showingInstagram = false
-        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        isPrivateViewActive = false
+
+        if (clearSecureFlag) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else if (wasInPrivateArea) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+
+        binding.instagramWebView.stopLoading()
         webViewManager.flushCookies()
         // Clear internal WebView navigation history and form data while preserving cookies/login
         webViewManager.clearBrowsingHistory(binding.instagramWebView)
+
+        binding.browserProgress.visibility = View.GONE
         binding.errorContainer.visibility = View.GONE
         binding.loadingOverlay.visibility = View.GONE
         binding.instagramTouchContainer.visibility = View.GONE
         binding.browserToolbar.visibility = View.GONE
         binding.formulaWebView.visibility = View.VISIBLE
+
+        // Tell the Formula Sheet web app to lock and show the public Formula Sheet immediately
+        binding.formulaWebView.evaluateJavascript(
+            "if (typeof window.__phantomResetView === 'function') { window.__phantomResetView(); }",
+            null
+        )
     }
 
     private fun exitBrowserExperience() {
-        binding.instagramWebView.stopLoading()
-        returnToFormulaSheet()
+        returnToFormulaSheet(clearSecureFlag = true)
     }
 
     private fun showPrivacySessionDialog() {
@@ -300,13 +340,39 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
         binding.errorContainer.visibility = View.VISIBLE
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!isChangingConfigurations && !launchingInternalActivity && (showingInstagram || isPrivateViewActive)) {
+            returnToFormulaSheet(clearSecureFlag = false)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        launchingInternalActivity = false
         binding.formulaWebView.onResume()
         binding.instagramWebView.onResume()
+
+        if (GestureSettingsActivity.leftAppFromSettings) {
+            GestureSettingsActivity.leftAppFromSettings = false
+            returnToFormulaSheet(clearSecureFlag = false)
+        }
+
+        if (!showingInstagram && !isPrivateViewActive) {
+            // Delay clearing FLAG_SECURE briefly until the Formula Sheet frame has drawn cleanly
+            binding.formulaWebView.postDelayed({
+                if (!showingInstagram && !isPrivateViewActive) {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }, 120L)
+        }
     }
 
     override fun onPause() {
+        if (!isChangingConfigurations && !launchingInternalActivity && (showingInstagram || isPrivateViewActive)) {
+            // Must run BEFORE formulaWebView.onPause() so the JS reset executes immediately
+            returnToFormulaSheet(clearSecureFlag = false)
+        }
         webViewManager.flushCookies()
         binding.instagramWebView.onPause()
         binding.formulaWebView.onPause()

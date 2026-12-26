@@ -94,6 +94,7 @@ class WebViewManager(private val context: Context) {
         fun onClearHistory()
         fun onClearCache()
         fun onClearWebsiteData()
+        fun onSetProtectedView(isProtected: Boolean)
     }
 
     /**
@@ -131,6 +132,11 @@ class WebViewManager(private val context: Context) {
         @JavascriptInterface
         fun clearWebsiteData() {
             listener.onClearWebsiteData()
+        }
+
+        @JavascriptInterface
+        fun setProtectedView(isProtected: Boolean) {
+            listener.onSetProtectedView(isProtected)
         }
 
         @JavascriptInterface
