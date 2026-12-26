@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/phantom_bg">
+
+    <!-- Compact Toolbar shown while inside the Instagram Browser -->
+    <LinearLayout
+        android:id="@+id/browserToolbar"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="8dp"
+        android:background="@color/phantom_surface"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/btnReturnFormulas"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="@string/return_formulas"
+            android:textColor="@color/phantom_accent"
+            android:textSize="12sp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp" />
+
+        <Button
+            android:id="@+id/btnReload"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="@string/reload"
+            android:textColor="@color/phantom_text_primary"
+            android:textSize="12sp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="8dp" />
+
+        <Button
+            android:id="@+id/btnStop"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="@string/stop"
+            android:textColor="@color/phantom_text_secondary"
+            android:textSize="12sp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="8dp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <Button
+            android:id="@+id/btnGestureSettings"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="@string/gestures"
+            android:textColor="@color/phantom_text_secondary"
+            android:textSize="12sp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="8dp" />
+
+        <Button
+            android:id="@+id/btnClearData"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="@string/clear_data"
+            android:textColor="@color/phantom_text_secondary"
+            android:textSize="12sp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="8dp" />
+
+        <Button
+            android:id="@+id/btnExitBrowser"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="@string/exit_browser"
+            android:textColor="@color/phantom_text_primary"
+            android:textSize="12sp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="8dp" />
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/browserProgress"
+        style="@android:style/Widget.ProgressBar.Horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:max="100"
+        android:progressTint="@color/phantom_accent"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <!-- Layer 1: Formula Sheet WebView (stays mounted to preserve scroll position) -->
+        <WebView
+            android:id="@+id/formulaWebView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/phantom_bg" />
+
+        <!-- Layer 2: Instagram WebView wrapped in native GestureController layout -->
+        <com.phantom.browser.PhantomTouchFrameLayout
+            android:id="@+id/instagramTouchContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <WebView
+                android:id="@+id/instagramWebView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/phantom_bg" />
+        </com.phantom.browser.PhantomTouchFrameLayout>
+
+        <!-- Minimal Futuristic Loading Overlay -->
+        <LinearLayout
+            android:id="@+id/loadingOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@color/phantom_bg">
+
+            <ImageView
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:src="@drawable/ic_phantom_logo"
+                android:contentDescription="@string/app_name" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="@string/app_name"
+                android:textColor="@color/phantom_text_primary"
+                android:textSize="18sp"
+                android:letterSpacing="0.2"
+                android:textStyle="bold" />
+
+            <ProgressBar
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginTop="16dp"
+                android:indeterminateTint="@color/phantom_accent" />
+        </LinearLayout>
+
+        <!-- Error Fallback Overlay -->
+        <LinearLayout
+            android:id="@+id/errorContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:padding="24dp"
+            android:background="@color/phantom_bg"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/errorMessage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textColor="@color/phantom_text_primary"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnRetryError"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:text="@string/retry"
+                    android:backgroundTint="@color/phantom_accent"
+                    android:textColor="@android:color/white" />
+
+                <Button
+                    android:id="@+id/btnErrorReturn"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="12dp"
+                    android:text="@string/return_formulas"
+                    android:textColor="@color/phantom_text_primary" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

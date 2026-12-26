@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/phantom_bg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <Button
+            android:id="@+id/btnBack"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:text="@string/return_formulas"
+            android:textColor="@color/phantom_text_secondary" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/gesture_settings_title"
+            android:textColor="@color/phantom_text_primary"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <!-- Instagram Double-Tap Conflict Warning -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@color/phantom_surface"
+            android:padding="16dp"
+            android:text="@string/double_tap_conflict_warning"
+            android:textColor="@color/phantom_warning"
+            android:textSize="13sp"
+            android:lineSpacingExtra="3dp" />
+
+        <!-- Double Tap Toggle -->
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/switchDoubleTap"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="20dp"
+            android:text="@string/double_tap_label"
+            android:textColor="@color/phantom_text_primary"
+            android:textSize="15sp" />
+
+        <!-- Two-Finger Swipe Toggle -->
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/switchTwoFingerSwipe"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="8dp"
+            android:text="@string/two_finger_swipe_label"
+            android:textColor="@color/phantom_text_primary"
+            android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/two_finger_swipe_desc"
+            android:textColor="@color/phantom_text_secondary"
+            android:textSize="12sp" />
+
+        <!-- Interactive Gesture Test Pad -->
+        <com.phantom.browser.PhantomTouchFrameLayout
+            android:id="@+id/demoTouchContainer"
+            android:layout_width="match_parent"
+            android:layout_height="180dp"
+            android:layout_marginTop="24dp"
+            android:background="@color/phantom_surface_alt"
+            android:padding="16dp">
+
+            <TextView
+                android:id="@+id/tvDemoStatus"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="@string/gesture_demo_prompt"
+                android:textColor="@color/phantom_text_secondary"
+                android:textSize="14sp" />
+        </com.phantom.browser.PhantomTouchFrameLayout>
+
+        <Button
+            android:id="@+id/btnResetGestures"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="20dp"
+            android:text="@string/reset_defaults"
+            android:textColor="@color/phantom_text_primary" />
+    </LinearLayout>
+</ScrollView>

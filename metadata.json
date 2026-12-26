@@ -1,0 +1,8 @@
+{
+  "name": "PHANTOM",
+  "description": "Offline-first academic formula sheet for Physics, General Mathematics, and Higher Mathematics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

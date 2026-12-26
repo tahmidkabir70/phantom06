@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PHANTOM</string>
+    <string name="gesture_settings_title">Gesture Settings</string>
+    <string name="return_formulas">Formulas</string>
+    <string name="reload">Reload</string>
+    <string name="stop">Stop</string>
+    <string name="exit_browser">Exit</string>
+    <string name="gestures">Gestures</string>
+    <string name="clear_data">Privacy</string>
+    <string name="retry">Retry</string>
+    <string name="loading_label">Loading…</string>
+    <string name="invalid_url_message">Blocked unsafe or non-HTTPS URL.</string>
+    <string name="blocked_external_link">External app link blocked to keep browsing inside PHANTOM.</string>
+    <string name="privacy_session_title">Privacy &amp; Session</string>
+    <string name="privacy_option_history">Clear browsing history</string>
+    <string name="privacy_option_cache">Clear cache</string>
+    <string name="privacy_option_website_data">Clear website data &amp; cookies</string>
+    <string name="clear_history_dialog_title">Clear WebView browsing history?</string>
+    <string name="clear_history_dialog_message">Removes PHANTOM\'s internal WebView back/forward history and form autofill data. Keeps your Instagram login cookies intact. Cannot remove records retained by Instagram, your internet provider, Android, or device administrators.</string>
+    <string name="clear_cache_dialog_title">Clear WebView cache?</string>
+    <string name="clear_cache_dialog_message">Removes temporarily stored images, scripts, and pages inside PHANTOM\'s WebView. Keeps your login cookies intact. Cannot remove server-side or network records.</string>
+    <string name="clear_data_dialog_title">Clear website data &amp; cookies?</string>
+    <string name="clear_data_dialog_message">Removes PHANTOM\'s app-scoped cookies, localStorage, WebStorage, cache, history, and form data. This signs you out inside PHANTOM, but does not guarantee anonymity and cannot erase records retained by Instagram, internet providers, Android, or device administrators.</string>
+    <string name="clear_data_confirm">Clear</string>
+    <string name="history_cleared_done">WebView browsing history and form data cleared.</string>
+    <string name="cache_cleared_done">WebView cache cleared.</string>
+    <string name="clear_data_done">Local WebView cookies, website data, cache, and history cleared.</string>
+    <string name="double_tap_label">Double Tap to Return</string>
+    <string name="double_tap_conflict_warning">Warning: Instagram uses double-tap to Like posts. Enabling Double Tap to Return can interfere with normal liking on the same touch surface. Disable this toggle if you prefer normal Instagram interactions.</string>
+    <string name="two_finger_swipe_label">Two-Finger Swipe Down to Return</string>
+    <string name="two_finger_swipe_desc">Swipe two fingers downward from the upper portion of the Instagram WebView to return to the Formula Sheet.</string>
+    <string name="reset_defaults">Reset to defaults</string>
+    <string name="gesture_demo_prompt">Double-tap or swipe two fingers downward inside this box to test your active settings.</string>
+    <string name="gesture_demo_triggered">Return gesture recognized! On Instagram this navigates directly to the Formula Sheet.</string>
+    <string name="gesture_demo_reset">Gesture settings reset to defaults (both enabled).</string>
+</resources>
