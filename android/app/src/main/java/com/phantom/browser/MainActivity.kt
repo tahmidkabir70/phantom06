@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.ViewConfiguration
@@ -22,6 +23,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.phantom.browser.databinding.ActivityMainBinding
+import org.json.JSONObject
 import java.net.URLEncoder
 
 /**
@@ -115,6 +117,10 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android 13+: Hide Recent Apps preview without restricting in-app screenshots
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -157,6 +163,7 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
 
         webViewManager.configureInstagramWebView(
             webView = binding.instagramWebView,
+            isAdultFilterEnabled = { gestureSettings.adultFilterEnabled },
             onProgressChanged = { progress ->
                 binding.browserProgress.progress = progress
                 binding.browserProgress.visibility = if (progress in 1..99) View.VISIBLE else View.GONE
@@ -165,9 +172,14 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
                 binding.loadingOverlay.visibility = View.GONE
                 binding.errorContainer.visibility = View.GONE
             },
-            onUrlChanged = { url ->
-                if (showingInstagram && !binding.etAddressBar.hasFocus()) {
-                    binding.etAddressBar.setText(url)
+            onUrlChanged = { title, url ->
+                if (showingInstagram) {
+                    if (!binding.etAddressBar.hasFocus()) {
+                        binding.etAddressBar.setText(url)
+                    }
+                    if (!gestureSettings.adultFilterEnabled || !ContentSafetyFilter.isAdultUrl(url)) {
+                        recordRecentTabInWebApp(title, url)
+                    }
                 }
             },
             onPermissionRequest = { request ->
@@ -354,16 +366,33 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
         hideKeyboard()
         binding.etAddressBar.clearFocus()
 
-        val targetUrl = resolveSearchOrUrl(raw)
-        if (!webViewManager.isSafeHttpsUrl(targetUrl)) {
+        if (gestureSettings.adultFilterEnabled && ContentSafetyFilter.isAdultText(raw)) {
+            Toast.makeText(this, getString(R.string.adult_content_blocked), Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val resolved = resolveSearchOrUrl(raw)
+        if (!webViewManager.isSafeHttpsUrl(resolved)) {
             Toast.makeText(this, getString(R.string.invalid_url_message), Toast.LENGTH_SHORT).show()
             return
+        }
+
+        if (gestureSettings.adultFilterEnabled && ContentSafetyFilter.isAdultUrl(resolved)) {
+            Toast.makeText(this, getString(R.string.adult_content_blocked), Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val targetUrl = if (gestureSettings.adultFilterEnabled) {
+            ContentSafetyFilter.enforceSafeSearch(resolved)
+        } else {
+            resolved
         }
 
         binding.errorContainer.visibility = View.GONE
         binding.loadingOverlay.visibility = View.GONE
         binding.etAddressBar.setText(targetUrl)
         lastLoadedInstagramUrl = targetUrl
+        recordRecentTabInWebApp(raw, targetUrl)
         binding.instagramWebView.loadUrl(targetUrl)
     }
 
@@ -378,7 +407,28 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
         }
 
         val encoded = URLEncoder.encode(input, "UTF-8")
-        return "https://duckduckgo.com/?q=$encoded"
+        val safeParam = if (gestureSettings.adultFilterEnabled) "&kp=1" else ""
+        return "https://duckduckgo.com/?q=$encoded$safeParam"
+    }
+
+    private fun recordRecentTabInWebApp(title: String, url: String) {
+        if (!webViewManager.isSafeHttpsUrl(url)) return
+        val safeTitle = JSONObject.quote(title.trim().take(80))
+        val safeUrl = JSONObject.quote(url.trim())
+        binding.formulaWebView.evaluateJavascript(
+            "if (typeof window.__phantomRecordRecentTab === 'function') { window.__phantomRecordRecentTab($safeTitle, $safeUrl); }",
+            null
+        )
+    }
+
+    private fun applySecureFlag(forceSecureForTransition: Boolean = false) {
+        val shouldBlock = forceSecureForTransition ||
+            ((showingInstagram || isPrivateViewActive) && !gestureSettings.allowScreenshots)
+        if (shouldBlock) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     private fun hideKeyboard() {
@@ -422,25 +472,34 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
                 Toast.makeText(this, getString(R.string.invalid_url_message), Toast.LENGTH_SHORT).show()
                 return@runOnUiThread
             }
+            if (gestureSettings.adultFilterEnabled && ContentSafetyFilter.isAdultUrl(url)) {
+                Toast.makeText(this, getString(R.string.adult_content_blocked), Toast.LENGTH_SHORT).show()
+                return@runOnUiThread
+            }
+            val finalUrl = if (gestureSettings.adultFilterEnabled) {
+                ContentSafetyFilter.enforceSafeSearch(url)
+            } else {
+                url
+            }
+
             showingInstagram = true
             isPrivateViewActive = true
             formulaPreResetDone = false
-            // Hide browser screen from Android Recent Apps thumbnails and screenshots
-            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            applySecureFlag()
             binding.errorContainer.visibility = View.GONE
             binding.formulaWebView.visibility = View.GONE
             binding.instagramTouchContainer.visibility = View.VISIBLE
             binding.browserToolbar.visibility = View.VISIBLE
-            binding.etAddressBar.setText(url)
+            binding.etAddressBar.setText(finalUrl)
 
-            // Pre-reset formulaWebView RIGHT NOW while Instagram covers the screen,
+            // Pre-reset formulaWebView RIGHT NOW while browser covers the screen,
             // so emergency Double Tap / Swipe / Recents shows Formula Sheet with ZERO flash!
             resetFormulaWebViewToSheet()
 
-            if (lastLoadedInstagramUrl == null || lastLoadedInstagramUrl != url) {
-                lastLoadedInstagramUrl = url
+            if (lastLoadedInstagramUrl == null || lastLoadedInstagramUrl != finalUrl) {
+                lastLoadedInstagramUrl = finalUrl
                 binding.loadingOverlay.visibility = View.VISIBLE
-                binding.instagramWebView.loadUrl(url)
+                binding.instagramWebView.loadUrl(finalUrl)
             }
         }
     }
@@ -462,11 +521,23 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
             isPrivateViewActive = isProtected
             if (showingInstagram || isPrivateViewActive) {
                 formulaPreResetDone = false
-                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            } else if (!showingInstagram) {
+            } else {
                 formulaPreResetDone = true
-                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
+            applySecureFlag()
+        }
+    }
+
+    override fun onSetAllowScreenshots(allow: Boolean) {
+        runOnUiThread {
+            gestureSettings.allowScreenshots = allow
+            applySecureFlag()
+        }
+    }
+
+    override fun onSetAdultFilterEnabled(enabled: Boolean) {
+        runOnUiThread {
+            gestureSettings.adultFilterEnabled = enabled
         }
     }
 
@@ -518,9 +589,9 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
         binding.etAddressBar.setText("")
 
         if (clearSecureFlag) {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        } else if (wasInPrivateArea) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            applySecureFlag(forceSecureForTransition = false)
+        } else {
+            applySecureFlag(forceSecureForTransition = true)
         }
 
         binding.instagramWebView.stopLoading()
@@ -615,14 +686,23 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
         binding.errorContainer.visibility = View.VISIBLE
     }
 
+    private fun enterRecentsPrivacyState() {
+        // Auto-turn FLAG_SECURE ON and cover entire screen with solid black veil
+        applySecureFlag(forceSecureForTransition = true)
+        binding.recentsPrivacyVeil.visibility = View.VISIBLE
+        if (showingInstagram || isPrivateViewActive) {
+            // Must run BEFORE formulaWebView.onPause() so the JS reset executes immediately
+            returnToFormulaSheet(clearSecureFlag = false)
+        }
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (!isChangingConfigurations &&
             !launchingInternalActivity &&
-            !waitingForSystemPickerOrPermission &&
-            (showingInstagram || isPrivateViewActive)
+            !waitingForSystemPickerOrPermission
         ) {
-            returnToFormulaSheet(clearSecureFlag = false)
+            enterRecentsPrivacyState()
         }
     }
 
@@ -637,24 +717,22 @@ class MainActivity : AppCompatActivity(), WebViewManager.BridgeListener {
             returnToFormulaSheet(clearSecureFlag = false)
         }
 
-        if (!showingInstagram && !isPrivateViewActive) {
-            // Delay clearing FLAG_SECURE briefly until the Formula Sheet frame has drawn cleanly
-            binding.formulaWebView.postDelayed({
-                if (!showingInstagram && !isPrivateViewActive) {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                }
-            }, 120L)
-        }
+        // Briefly keep veil & FLAG_SECURE while Formula Sheet draws cleanly,
+        // then lift veil and auto-restore FLAG_SECURE OFF (when allowScreenshots is true)
+        binding.formulaWebView.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                binding.recentsPrivacyVeil.visibility = View.GONE
+                applySecureFlag(forceSecureForTransition = false)
+            }
+        }, 120L)
     }
 
     override fun onPause() {
         if (!isChangingConfigurations &&
             !launchingInternalActivity &&
-            !waitingForSystemPickerOrPermission &&
-            (showingInstagram || isPrivateViewActive)
+            !waitingForSystemPickerOrPermission
         ) {
-            // Must run BEFORE formulaWebView.onPause() so the JS reset executes immediately
-            returnToFormulaSheet(clearSecureFlag = false)
+            enterRecentsPrivacyState()
         }
         webViewManager.flushCookies()
         binding.instagramWebView.onPause()

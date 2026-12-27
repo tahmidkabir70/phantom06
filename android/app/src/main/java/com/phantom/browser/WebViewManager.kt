@@ -97,6 +97,8 @@ class WebViewManager(private val context: Context) {
         fun onClearCache()
         fun onClearWebsiteData()
         fun onSetProtectedView(isProtected: Boolean)
+        fun onSetAllowScreenshots(allow: Boolean)
+        fun onSetAdultFilterEnabled(enabled: Boolean)
     }
 
     /**
@@ -139,6 +141,16 @@ class WebViewManager(private val context: Context) {
         @JavascriptInterface
         fun setProtectedView(isProtected: Boolean) {
             listener.onSetProtectedView(isProtected)
+        }
+
+        @JavascriptInterface
+        fun setAllowScreenshots(allow: Boolean) {
+            listener.onSetAllowScreenshots(allow)
+        }
+
+        @JavascriptInterface
+        fun setAdultFilterEnabled(enabled: Boolean) {
+            listener.onSetAdultFilterEnabled(enabled)
         }
 
         @JavascriptInterface
@@ -255,9 +267,10 @@ class WebViewManager(private val context: Context) {
     @SuppressLint("SetJavaScriptEnabled")
     fun configureInstagramWebView(
         webView: WebView,
+        isAdultFilterEnabled: () -> Boolean,
         onProgressChanged: (Int) -> Unit,
         onPageFinished: () -> Unit,
-        onUrlChanged: (String) -> Unit,
+        onUrlChanged: (String, String) -> Unit,
         onPermissionRequest: (PermissionRequest) -> Unit,
         onShowFileChooser: (ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams?) -> Boolean,
         onBlockedNavigation: (String) -> Unit,
@@ -315,7 +328,7 @@ class WebViewManager(private val context: Context) {
                     ): Boolean {
                         val popupUri = request?.url
                         if (popupUri != null && view != null) {
-                            handleInstagramNavigation(view, popupUri, onBlockedNavigation)
+                            handleInstagramNavigation(view, popupUri, isAdultFilterEnabled, onBlockedNavigation)
                         }
                         popupView?.destroy()
                         return true
@@ -325,7 +338,7 @@ class WebViewManager(private val context: Context) {
                     override fun shouldOverrideUrlLoading(popupView: WebView?, url: String?): Boolean {
                         val popupUri = url?.let { runCatching { Uri.parse(it) }.getOrNull() }
                         if (popupUri != null && view != null) {
-                            handleInstagramNavigation(view, popupUri, onBlockedNavigation)
+                            handleInstagramNavigation(view, popupUri, isAdultFilterEnabled, onBlockedNavigation)
                         }
                         popupView?.destroy()
                         return true
@@ -343,19 +356,19 @@ class WebViewManager(private val context: Context) {
                 request: WebResourceRequest?
             ): Boolean {
                 val uri = request?.url ?: return true
-                return handleInstagramNavigation(view, uri, onBlockedNavigation)
+                return handleInstagramNavigation(view, uri, isAdultFilterEnabled, onBlockedNavigation)
             }
 
             @Deprecated("Deprecated in Java")
             override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                 val uri = url?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return true
-                return handleInstagramNavigation(view, uri, onBlockedNavigation)
+                return handleInstagramNavigation(view, uri, isAdultFilterEnabled, onBlockedNavigation)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 cookieManager.flush()
                 if (!url.isNullOrBlank()) {
-                    onUrlChanged(url)
+                    onUrlChanged(view?.title.orEmpty(), url)
                 }
                 onPageFinished()
             }
@@ -377,17 +390,38 @@ class WebViewManager(private val context: Context) {
     private fun handleInstagramNavigation(
         view: WebView?,
         uri: Uri,
+        isAdultFilterEnabled: () -> Boolean,
         onBlockedNavigation: (String) -> Unit
     ): Boolean {
         val scheme = uri.scheme?.lowercase() ?: return true
 
         if (scheme == "https" && !uri.host.isNullOrBlank()) {
+            if (isAdultFilterEnabled()) {
+                if (ContentSafetyFilter.isAdultUri(uri)) {
+                    onBlockedNavigation(context.getString(R.string.adult_content_blocked))
+                    return true
+                }
+                val safeUrl = ContentSafetyFilter.enforceSafeSearch(uri.toString())
+                if (safeUrl != uri.toString()) {
+                    view?.loadUrl(safeUrl)
+                    return true
+                }
+            }
             return false
         }
 
         val internalHttps = upgradeOrUnwrapToHttps(uri)
         if (internalHttps != null) {
-            view?.loadUrl(internalHttps)
+            if (isAdultFilterEnabled() && ContentSafetyFilter.isAdultUrl(internalHttps)) {
+                onBlockedNavigation(context.getString(R.string.adult_content_blocked))
+                return true
+            }
+            val finalUrl = if (isAdultFilterEnabled()) {
+                ContentSafetyFilter.enforceSafeSearch(internalHttps)
+            } else {
+                internalHttps
+            }
+            view?.loadUrl(finalUrl)
             return true
         }
 

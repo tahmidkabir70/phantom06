@@ -67,6 +67,42 @@
             android:textColor="@color/phantom_text_secondary"
             android:textSize="12sp" />
 
+        <!-- Allow Screenshots Toggle -->
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/switchAllowScreenshots"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="16dp"
+            android:text="@string/allow_screenshots_label"
+            android:textColor="@color/phantom_text_primary"
+            android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="@string/allow_screenshots_desc"
+            android:textColor="@color/phantom_text_secondary"
+            android:textSize="12sp" />
+
+        <!-- 18+ / Adult Content Filter Toggle -->
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/switchAdultFilter"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="12dp"
+            android:text="@string/adult_filter_label"
+            android:textColor="@color/phantom_text_primary"
+            android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="@string/adult_filter_desc"
+            android:textColor="@color/phantom_text_secondary"
+            android:textSize="12sp" />
+
         <!-- Interactive Gesture Test Pad -->
         <com.phantom.browser.PhantomTouchFrameLayout
             android:id="@+id/demoTouchContainer"

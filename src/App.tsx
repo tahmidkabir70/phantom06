@@ -28,6 +28,11 @@ export default function App() {
     updateNote,
     togglePinNote,
     deleteNote,
+    recordRecentTab,
+    removeRecentTab,
+    clearRecentTabs,
+    setAllowScreenshots,
+    setAdultFilterEnabled,
     saveScrollPosition,
     clearBrowsingHistory,
     clearCacheOnly,
@@ -56,8 +61,16 @@ export default function App() {
     window.PhantomAndroidBridge?.setProtectedView?.(isPrivateScreen);
   }, [isPrivateScreen]);
 
-  // Register emergency reset hook invoked by Android on double-tap, two-finger swipe,
-  // Back at root, or moving the app to Recents/background.
+  // Keep native Android screenshot & 18+ filter settings synced with saved prefs
+  useEffect(() => {
+    window.PhantomAndroidBridge?.setAllowScreenshots?.(prefs.allowScreenshots);
+  }, [prefs.allowScreenshots]);
+
+  useEffect(() => {
+    window.PhantomAndroidBridge?.setAdultFilterEnabled?.(prefs.adultFilterEnabled);
+  }, [prefs.adultFilterEnabled]);
+
+  // Register emergency reset & recent tab hooks invoked by Android
   useEffect(() => {
     window.__phantomResetView = () => {
       sequenceBufferRef.current = [];
@@ -67,10 +80,14 @@ export default function App() {
         setScreen('formulas');
       });
     };
+    window.__phantomRecordRecentTab = (title: string, url: string) => {
+      recordRecentTab(title, url);
+    };
     return () => {
       delete window.__phantomResetView;
+      delete window.__phantomRecordRecentTab;
     };
-  }, []);
+  }, [recordRecentTab]);
 
   const openCollection = useCallback(
     (nextCollection: CollectionFilter) => {
@@ -264,9 +281,17 @@ export default function App() {
             gestures={prefs.gestures}
             pinnedOrder={prefs.pinnedOrder}
             savedLinks={prefs.savedLinks}
+            recentTabs={prefs.recentTabs}
+            allowScreenshots={prefs.allowScreenshots}
+            adultFilterEnabled={prefs.adultFilterEnabled}
             onUpdatePinnedOrder={updatePinnedOrder}
             onAddSavedLink={addSavedLink}
             onRemoveSavedLink={removeSavedLink}
+            onRecordRecentTab={recordRecentTab}
+            onRemoveRecentTab={removeRecentTab}
+            onClearRecentTabs={clearRecentTabs}
+            onToggleAllowScreenshots={setAllowScreenshots}
+            onToggleAdultFilter={setAdultFilterEnabled}
             onClearLocalData={clearAllLocalData}
             onReturnToFormulas={returnToFormulasAndLock}
             onExitBrowser={returnToFormulasAndLock}

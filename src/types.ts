@@ -16,9 +16,12 @@ declare global {
       clearCache?: () => void;
       clearWebsiteData?: () => void;
       setProtectedView?: (isProtected: boolean) => void;
+      setAllowScreenshots?: (allow: boolean) => void;
+      setAdultFilterEnabled?: (enabled: boolean) => void;
       isNativeWebView?: () => boolean;
     };
     __phantomResetView?: () => void;
+    __phantomRecordRecentTab?: (title: string, url: string) => void;
   }
 }
 
@@ -47,6 +50,13 @@ export interface StudyNote {
   category: NoteCategory;
   pinned: boolean;
   updatedAt: number;
+}
+
+export interface RecentTabEntry {
+  id: string;
+  title: string;
+  url: string;
+  visitedAt: number;
 }
 
 export interface SymbolDefinition {
@@ -92,6 +102,9 @@ export interface AppPreferences {
   favourites: string[];
   bookmarks: string[];
   notes: StudyNote[];
+  recentTabs: RecentTabEntry[];
+  allowScreenshots: boolean;
+  adultFilterEnabled: boolean;
   gestures: GestureConfig;
   // Neutral field name holding the 3-formula ordered opening sequence
   pinnedOrder: [string, string, string];
@@ -128,6 +141,9 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   favourites: ['phys-thermal-linear', 'gmath-quad-formula'],
   bookmarks: ['hmath-calc-deriv'],
   notes: [],
+  recentTabs: [],
+  allowScreenshots: true,
+  adultFilterEnabled: true,
   gestures: DEFAULT_GESTURE_CONFIG,
   pinnedOrder: DEFAULT_PINNED_ORDER,
   savedLinks: DEFAULT_SAVED_LINKS,

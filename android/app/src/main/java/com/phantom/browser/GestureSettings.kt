@@ -28,12 +28,22 @@ class GestureSettings(context: Context) {
         get() = prefs.getFloat(KEY_SWIPE_MIN_DISTANCE_PX, DEFAULT_SWIPE_MIN_DISTANCE_PX)
         set(value) = prefs.edit().putFloat(KEY_SWIPE_MIN_DISTANCE_PX, value.coerceIn(120f, 520f)).apply()
 
+    var allowScreenshots: Boolean
+        get() = prefs.getBoolean(KEY_ALLOW_SCREENSHOTS, DEFAULT_ALLOW_SCREENSHOTS)
+        set(value) = prefs.edit().putBoolean(KEY_ALLOW_SCREENSHOTS, value).apply()
+
+    var adultFilterEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ADULT_FILTER_ENABLED, DEFAULT_ADULT_FILTER_ENABLED)
+        set(value) = prefs.edit().putBoolean(KEY_ADULT_FILTER_ENABLED, value).apply()
+
     fun resetToDefaults() {
         prefs.edit()
             .putBoolean(KEY_DOUBLE_TAP_ENABLED, DEFAULT_DOUBLE_TAP_ENABLED)
             .putBoolean(KEY_TWO_FINGER_SWIPE_ENABLED, DEFAULT_TWO_FINGER_SWIPE_ENABLED)
             .putLong(KEY_DOUBLE_TAP_TIMEOUT_MS, DEFAULT_DOUBLE_TAP_TIMEOUT_MS)
             .putFloat(KEY_SWIPE_MIN_DISTANCE_PX, DEFAULT_SWIPE_MIN_DISTANCE_PX)
+            .putBoolean(KEY_ALLOW_SCREENSHOTS, DEFAULT_ALLOW_SCREENSHOTS)
+            .putBoolean(KEY_ADULT_FILTER_ENABLED, DEFAULT_ADULT_FILTER_ENABLED)
             .apply()
     }
 
@@ -43,10 +53,14 @@ class GestureSettings(context: Context) {
         private const val KEY_TWO_FINGER_SWIPE_ENABLED = "two_finger_swipe_enabled"
         private const val KEY_DOUBLE_TAP_TIMEOUT_MS = "double_tap_timeout_ms"
         private const val KEY_SWIPE_MIN_DISTANCE_PX = "swipe_min_distance_px"
+        private const val KEY_ALLOW_SCREENSHOTS = "allow_screenshots"
+        private const val KEY_ADULT_FILTER_ENABLED = "adult_filter_enabled"
 
         const val DEFAULT_DOUBLE_TAP_ENABLED = true
         const val DEFAULT_TWO_FINGER_SWIPE_ENABLED = true
         const val DEFAULT_DOUBLE_TAP_TIMEOUT_MS = 280L
         const val DEFAULT_SWIPE_MIN_DISTANCE_PX = 220f
+        const val DEFAULT_ALLOW_SCREENSHOTS = true
+        const val DEFAULT_ADULT_FILTER_ENABLED = true
     }
 }

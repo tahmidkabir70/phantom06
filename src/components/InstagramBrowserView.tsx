@@ -1,6 +1,8 @@
 import {
   ArrowLeft,
+  Camera,
   Check,
+  Clock,
   Copy,
   ExternalLink,
   Globe,
@@ -11,23 +13,34 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Square,
   Trash2,
   WifiOff,
+  X,
 } from 'lucide-react';
 import {FormEvent, useState} from 'react';
 import {FORMULAS} from '../data/formulas';
 import {useOnlineStatus} from '../hooks/usePWA';
-import {GestureConfig, SavedBookmarkLink} from '../types';
+import {GestureConfig, RecentTabEntry, SavedBookmarkLink} from '../types';
+import {enforceSafeSearch, isAdultUrl, resolveSafeDestination} from '../utils/contentFilter';
 
 interface InstagramBrowserViewProps {
   gestures: GestureConfig;
   pinnedOrder: [string, string, string];
   savedLinks: SavedBookmarkLink[];
+  recentTabs: RecentTabEntry[];
+  allowScreenshots: boolean;
+  adultFilterEnabled: boolean;
   onUpdatePinnedOrder: (order: [string, string, string]) => void;
   onAddSavedLink: (label: string, url: string) => void;
   onRemoveSavedLink: (id: string) => void;
+  onRecordRecentTab: (title: string, url: string) => void;
+  onRemoveRecentTab: (id: string) => void;
+  onClearRecentTabs: () => void;
+  onToggleAllowScreenshots: (allow: boolean) => void;
+  onToggleAdultFilter: (enabled: boolean) => void;
   onClearLocalData: () => Promise<boolean>;
   onReturnToFormulas: () => void;
   onExitBrowser: () => void;
@@ -44,37 +57,32 @@ function isValidHttpsUrl(raw: string): boolean {
   }
 }
 
-function resolveSearchOrUrl(raw: string): {url: string; label: string} {
-  const input = raw.trim();
-  const lower = input.toLowerCase();
-  if (lower.startsWith('https://')) {
-    return {url: input, label: input};
+function formatTabTime(ts: number): string {
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(ts));
+  } catch {
+    return '';
   }
-  if (lower.startsWith('http://')) {
-    const upgraded = `https://${input.slice(7)}`;
-    return {url: upgraded, label: upgraded};
-  }
-  const looksLikeDomain =
-    !input.includes(' ') &&
-    input.includes('.') &&
-    !input.startsWith('.') &&
-    !input.endsWith('.');
-  if (looksLikeDomain) {
-    return {url: `https://${input}`, label: input};
-  }
-  return {
-    url: `https://duckduckgo.com/?q=${encodeURIComponent(input)}`,
-    label: `Search: ${input}`,
-  };
 }
 
 export function InstagramBrowserView({
   gestures,
   pinnedOrder,
   savedLinks,
+  recentTabs,
+  allowScreenshots,
+  adultFilterEnabled,
   onUpdatePinnedOrder,
   onAddSavedLink,
   onRemoveSavedLink,
+  onRecordRecentTab,
+  onRemoveRecentTab,
+  onClearRecentTabs,
+  onToggleAllowScreenshots,
+  onToggleAdultFilter,
   onClearLocalData,
   onReturnToFormulas,
   onExitBrowser,
@@ -103,17 +111,25 @@ export function InstagramBrowserView({
   // Clear local data confirmation
   const [showClearConfirm, setShowClearConfirm] = useState(false);
 
-  const handleOpenDestination = (url: string, label: string) => {
-    if (!isValidHttpsUrl(url)) {
+  const handleOpenDestination = (rawUrl: string, label: string) => {
+    if (!isValidHttpsUrl(rawUrl)) {
       setStatusNote('Only valid https:// links can be opened.');
       return;
     }
+
+    if (adultFilterEnabled && isAdultUrl(rawUrl)) {
+      setStatusNote('Blocked by 18+ / Adult Content Filter.');
+      return;
+    }
+
+    const url = adultFilterEnabled ? enforceSafeSearch(rawUrl) : rawUrl;
 
     if (!isOnline) {
       setStatusNote(`You appear to be offline. Connect to the internet to open ${label}.`);
       return;
     }
 
+    onRecordRecentTab(label, url);
     setIsLoadingAction(true);
     setStatusNote(null);
 
@@ -134,7 +150,11 @@ export function InstagramBrowserView({
   const handleSearchOrUrlSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!searchOrUrl.trim()) return;
-    const target = resolveSearchOrUrl(searchOrUrl);
+    const target = resolveSafeDestination(searchOrUrl, adultFilterEnabled);
+    if (target.blocked) {
+      setStatusNote(target.reason ?? 'Blocked by 18+ / Adult Content Filter.');
+      return;
+    }
     handleOpenDestination(target.url, target.label);
   };
 
@@ -313,6 +333,63 @@ export function InstagramBrowserView({
             </form>
           </section>
 
+          {/* Recent Tabs */}
+          <section className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-[var(--accent-text)]" />
+                <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
+                  Recent Tabs
+                </h2>
+              </div>
+              {recentTabs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onClearRecentTabs}
+                  className="text-xs font-medium text-[var(--text-muted)] transition hover:text-red-400"
+                >
+                  Clear all
+                </button>
+              )}
+            </div>
+
+            {recentTabs.length === 0 ? (
+              <p className="mt-2 text-xs text-[var(--text-muted)]">
+                Websites you open inside PHANTOM appear here for quick re-entry. Clearing history
+                also clears this list.
+              </p>
+            ) : (
+              <div className="mt-3 divide-y divide-[var(--border-hairline)]">
+                {recentTabs.map((tab) => (
+                  <div key={tab.id} className="flex items-center justify-between gap-2 py-2.5">
+                    <button
+                      type="button"
+                      disabled={!isOnline}
+                      onClick={() => handleOpenDestination(tab.url, tab.title)}
+                      className="min-w-0 flex-1 text-left transition hover:text-[var(--accent-text)] disabled:opacity-50"
+                    >
+                      <p className="truncate text-sm font-medium text-[var(--text-primary)]">
+                        {tab.title}
+                      </p>
+                      <p className="font-mono-data truncate text-[11px] text-[var(--text-muted)]">
+                        {tab.url}
+                        {tab.visitedAt ? ` · ${formatTabTime(tab.visitedAt)}` : ''}
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveRecentTab(tab.id)}
+                      aria-label={`Remove ${tab.title} from recent tabs`}
+                      className="inline-flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--bg-surface-alt)] hover:text-red-400"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
           <section className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
             <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
               Saved Destinations
@@ -413,8 +490,8 @@ export function InstagramBrowserView({
               </h2>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-              On the Formula Sheet, expand these three formula cards in exact order to open this
-              page. Expanding any other card resets the sequence.
+              On the Formula Sheet, flip these three flashcard formulas in exact order to open this
+              page. Flipping any other card resets the sequence.
             </p>
 
             <form onSubmit={handleSaveSequence} className="mt-4 space-y-3">
@@ -456,8 +533,78 @@ export function InstagramBrowserView({
           </section>
         </div>
 
-        {/* Right: Gestures, Storage & Honest Boundaries */}
+        {/* Right: Screen & Safety Controls, Gestures, Storage & Honest Boundaries */}
         <div className="space-y-4">
+          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+            <div className="flex items-center gap-2 text-[var(--text-primary)]">
+              <ShieldCheck className="h-4 w-4 text-[var(--accent-text)]" />
+              <h3 className="font-display text-sm font-semibold">Screen &amp; Content Safety</h3>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-sm font-medium text-[var(--text-primary)]">
+                    <Camera className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                    <span>Allow screenshots</span>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    Enabled so you can take screenshots freely. Turn off to block screenshots and
+                    Recents thumbnails on Android. Auto-lock on Recents stays active either way.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={allowScreenshots}
+                  aria-label="Toggle allow screenshots"
+                  onClick={() => onToggleAllowScreenshots(!allowScreenshots)}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                    allowScreenshots
+                      ? 'bg-[var(--accent)]'
+                      : 'bg-[var(--bg-surface-alt)] ring-1 ring-[var(--border-strong)]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                      allowScreenshots ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="border-t border-[var(--border-hairline)] pt-4 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-[var(--text-primary)]">
+                    18+ / Adult content filter
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    Blocks known explicit domains/keywords and enforces SafeSearch. Cannot guarantee
+                    blocking every image or video inside social platforms like Instagram.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={adultFilterEnabled}
+                  aria-label="Toggle 18+ content filter"
+                  onClick={() => onToggleAdultFilter(!adultFilterEnabled)}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                    adultFilterEnabled
+                      ? 'bg-[var(--accent)]'
+                      : 'bg-[var(--bg-surface-alt)] ring-1 ring-[var(--border-strong)]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                      adultFilterEnabled ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
             <div className="flex items-center gap-2 text-[var(--text-primary)]">
               <Smartphone className="h-4 w-4 text-[var(--accent-text)]" />

@@ -40,4 +40,9 @@
     <string name="gesture_demo_prompt">Double-tap or swipe two fingers downward inside this box to test your active settings.</string>
     <string name="gesture_demo_triggered">Return gesture recognized! On Instagram this navigates directly to the Formula Sheet.</string>
     <string name="gesture_demo_reset">Gesture settings reset to defaults (both enabled).</string>
+    <string name="allow_screenshots_label">Allow screenshots</string>
+    <string name="allow_screenshots_desc">Turn off to block screenshots and hide previews inside Android Recents. Emergency auto-lock on Recents stays active either way.</string>
+    <string name="adult_filter_label">18+ / Adult content filter</string>
+    <string name="adult_filter_desc">Blocks known explicit websites/keywords and enforces SafeSearch. Cannot guarantee blocking every post inside third-party social apps.</string>
+    <string name="adult_content_blocked">Blocked by 18+ / Adult Content Filter.</string>
 </resources>

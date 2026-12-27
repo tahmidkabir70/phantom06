@@ -7,6 +7,7 @@ import {
   DEFAULT_SAVED_LINKS,
   GestureConfig,
   NoteCategory,
+  RecentTabEntry,
   SavedBookmarkLink,
   StudyNote,
 } from '../types';
@@ -46,6 +47,23 @@ function readStoredPreferences(): AppPreferences {
               typeof n.content === 'string'
           )
         : DEFAULT_PREFERENCES.notes,
+      recentTabs: Array.isArray(parsed.recentTabs)
+        ? parsed.recentTabs.filter(
+            (t): t is RecentTabEntry =>
+              Boolean(t) &&
+              typeof t.id === 'string' &&
+              typeof t.url === 'string' &&
+              typeof t.title === 'string'
+          )
+        : DEFAULT_PREFERENCES.recentTabs,
+      allowScreenshots:
+        typeof parsed.allowScreenshots === 'boolean'
+          ? parsed.allowScreenshots
+          : DEFAULT_PREFERENCES.allowScreenshots,
+      adultFilterEnabled:
+        typeof parsed.adultFilterEnabled === 'boolean'
+          ? parsed.adultFilterEnabled
+          : DEFAULT_PREFERENCES.adultFilterEnabled,
       pinnedOrder: order,
       savedLinks: Array.isArray(parsed.savedLinks) && parsed.savedLinks.length > 0
         ? parsed.savedLinks
@@ -234,6 +252,55 @@ export function usePreferences() {
     }));
   }, []);
 
+  const recordRecentTab = useCallback((title: string, url: string) => {
+    const cleanUrl = url.trim();
+    if (!cleanUrl.startsWith('https://')) return;
+    let fallbackLabel = cleanUrl;
+    try {
+      fallbackLabel = new URL(cleanUrl).hostname.replace(/^www\./, '');
+    } catch {
+      return;
+    }
+    const cleanTitle = title.trim() || fallbackLabel;
+    setPrefs((prev) => {
+      const deduped = prev.recentTabs.filter((item) => item.url !== cleanUrl);
+      const entry: RecentTabEntry = {
+        id: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: cleanTitle.slice(0, 80),
+        url: cleanUrl,
+        visitedAt: Date.now(),
+      };
+      return {
+        ...prev,
+        recentTabs: [entry, ...deduped].slice(0, 12),
+      };
+    });
+  }, []);
+
+  const removeRecentTab = useCallback((id: string) => {
+    setPrefs((prev) => ({
+      ...prev,
+      recentTabs: prev.recentTabs.filter((item) => item.id !== id),
+    }));
+  }, []);
+
+  const clearRecentTabs = useCallback(() => {
+    setPrefs((prev) => ({
+      ...prev,
+      recentTabs: [],
+    }));
+  }, []);
+
+  const setAllowScreenshots = useCallback((allow: boolean) => {
+    setPrefs((prev) => ({...prev, allowScreenshots: allow}));
+    window.PhantomAndroidBridge?.setAllowScreenshots?.(allow);
+  }, []);
+
+  const setAdultFilterEnabled = useCallback((enabled: boolean) => {
+    setPrefs((prev) => ({...prev, adultFilterEnabled: enabled}));
+    window.PhantomAndroidBridge?.setAdultFilterEnabled?.(enabled);
+  }, []);
+
   const saveScrollPosition = useCallback((pos: number) => {
     const safePos = Math.max(0, Math.round(pos));
     setPrefs((prev) => (prev.scrollPosition === safePos ? prev : {...prev, scrollPosition: safePos}));
@@ -242,6 +309,7 @@ export function usePreferences() {
   const clearBrowsingHistory = useCallback(() => {
     try {
       window.sessionStorage.clear();
+      setPrefs((prev) => ({...prev, recentTabs: []}));
       if (window.PhantomAndroidBridge?.clearHistory) {
         window.PhantomAndroidBridge.clearHistory();
       }
@@ -305,6 +373,11 @@ export function usePreferences() {
     updateNote,
     togglePinNote,
     deleteNote,
+    recordRecentTab,
+    removeRecentTab,
+    clearRecentTabs,
+    setAllowScreenshots,
+    setAdultFilterEnabled,
     saveScrollPosition,
     clearBrowsingHistory,
     clearCacheOnly,

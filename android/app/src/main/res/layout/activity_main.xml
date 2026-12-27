@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/phantom_bg">
+
+<LinearLayout
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -255,3 +260,14 @@
         </LinearLayout>
     </FrameLayout>
 </LinearLayout>
+
+    <!-- Full-screen solid black privacy veil shown when moving to Recent Apps / background -->
+    <View
+        android:id="@+id/recentsPrivacyVeil"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#FF07080A"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone" />
+</FrameLayout>
